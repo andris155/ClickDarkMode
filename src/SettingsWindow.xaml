@@ -559,14 +559,7 @@
                                         <TextBlock x:Name="LightIconPathText" Text="Choose a preset icon or browse for a custom icon file" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <ComboBox x:Name="LightPresetComboBox" Width="165" VerticalAlignment="Center" PlaceholderText="Select preset...">
-                                            <ComboBoxItem x:Name="LightPresetItemSun" Content="Sun" Tag="0"/>
-                                            <ComboBoxItem x:Name="LightPresetItemSunWhite" Content="Sun (White)" Tag="1"/>
-                                            <ComboBoxItem x:Name="LightPresetItemSunDark" Content="Sun (Dark)" Tag="2"/>
-                                            <ComboBoxItem x:Name="LightPresetItemStar" Content="Star" Tag="3"/>
-                                            <ComboBoxItem x:Name="LightPresetItemMonitor" Content="Monitor" Tag="4"/>
-                                            <ComboBoxItem x:Name="LightPresetItemCustom" Content="Custom File..." Tag="5"/>
-                                        </ComboBox>
+                                        <ComboBox x:Name="LightPresetComboBox" Width="165" VerticalAlignment="Center" PlaceholderText="Select preset..."/>
                                         <Button x:Name="BrowseLightIconButton" Content="Browse..." VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
@@ -591,13 +584,7 @@
                                         <TextBlock x:Name="DarkIconPathText" Text="Choose a preset icon or browse for a custom icon file in dark mode" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <ComboBox x:Name="DarkPresetComboBox" Width="165" VerticalAlignment="Center" PlaceholderText="Select preset...">
-                                            <ComboBoxItem x:Name="DarkPresetItemMoon" Content="Moon" Tag="0"/>
-                                            <ComboBoxItem x:Name="DarkPresetItemMoonWhite" Content="Moon (White)" Tag="1"/>
-                                            <ComboBoxItem x:Name="DarkPresetItemMoonDark" Content="Moon (Dark)" Tag="2"/>
-                                            <ComboBoxItem x:Name="DarkPresetItemMonitorDark" Content="Monitor (Dark)" Tag="3"/>
-                                            <ComboBoxItem x:Name="DarkPresetItemCustom" Content="Custom File..." Tag="4"/>
-                                        </ComboBox>
+                                        <ComboBox x:Name="DarkPresetComboBox" Width="165" VerticalAlignment="Center" PlaceholderText="Select preset..."/>
                                         <Button x:Name="BrowseDarkIconButton" Content="Browse..." VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>

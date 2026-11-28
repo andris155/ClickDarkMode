@@ -100,54 +100,67 @@ static std::wstring ResolvePath(const std::wstring& path) {
     return std::wstring(expanded);
 }
 
-bool IsBundledIcon(const std::wstring& path) {
+struct BundledIconEntry {
+    const wchar_t* name;
+    int resId;
+};
+
+static constexpr BundledIconEntry kBundledIcons[] = {
+    { L"sun.ico", IDI_ICON_SUN },
+    { L"sun-white.ico", IDI_ICON_SUN_WHITE },
+    { L"sun-icon-white.ico", IDI_ICON_SUN_WHITE },
+    { L"sun-dark.ico", IDI_ICON_SUN_DARK },
+    { L"sun-icon-black.ico", IDI_ICON_SUN_DARK },
+    { L"sun-black.ico", IDI_ICON_SUN_BLACK },
+    { L"sun-red.ico", IDI_ICON_SUN_RED },
+    { L"sun-orange.ico", IDI_ICON_SUN_ORANGE },
+    { L"sun-green.ico", IDI_ICON_SUN_GREEN },
+    { L"sun-teal.ico", IDI_ICON_SUN_TEAL },
+    { L"sun-blue.ico", IDI_ICON_SUN_BLUE },
+    { L"sun-purple.ico", IDI_ICON_SUN_PURPLE },
+    { L"sun-pink.ico", IDI_ICON_SUN_PINK },
+    { L"sun-gray.ico", IDI_ICON_SUN_GRAY },
+    { L"moon.ico", IDI_ICON_MOON },
+    { L"moon-white.ico", IDI_ICON_MOON_WHITE },
+    { L"moon-icon-white.ico", IDI_ICON_MOON_WHITE },
+    { L"moon-dark.ico", IDI_ICON_MOON_DARK },
+    { L"moon-icon-black.ico", IDI_ICON_MOON_DARK },
+    { L"moon-black.ico", IDI_ICON_MOON_DARK },
+    { L"moon-yellow.ico", IDI_ICON_MOON_YELLOW },
+    { L"moon-red.ico", IDI_ICON_MOON_RED },
+    { L"moon-orange.ico", IDI_ICON_MOON_ORANGE },
+    { L"moon-green.ico", IDI_ICON_MOON_GREEN },
+    { L"moon-teal.ico", IDI_ICON_MOON_TEAL },
+    { L"moon-purple.ico", IDI_ICON_MOON_PURPLE },
+    { L"moon-pink.ico", IDI_ICON_MOON_PINK },
+    { L"moon-gray.ico", IDI_ICON_MOON_GRAY },
+    { L"program.ico", IDI_APP_ICON },
+};
+
+static std::wstring ExtractLowerFileName(const std::wstring& path) {
     std::wstring pLower = path;
     std::transform(pLower.begin(), pLower.end(), pLower.begin(), ::towlower);
     size_t slash = pLower.find_last_of(L"\\/");
-    std::wstring fname = (slash != std::wstring::npos) ? pLower.substr(slash + 1) : pLower;
-    return (fname == L"sun.ico" || fname == L"moon.ico" ||
-            fname == L"sun-white.ico" || fname == L"sun-icon-white.ico" ||
-            fname == L"sun-dark.ico" || fname == L"sun-icon-black.ico" || fname == L"sun-black.ico" ||
-            fname == L"moon-white.ico" || fname == L"moon-icon-white.ico" ||
-            fname == L"moon-dark.ico" || fname == L"moon-icon-black.ico" || fname == L"moon-black.ico" ||
-            fname == L"program.ico");
+    return (slash != std::wstring::npos) ? pLower.substr(slash + 1) : pLower;
+}
+
+bool IsBundledIcon(const std::wstring& path) {
+    std::wstring fname = ExtractLowerFileName(path);
+    for (const auto& entry : kBundledIcons) {
+        if (fname == entry.name) return true;
+    }
+    return false;
 }
 
 HICON LoadIconResource(const std::wstring& path, int iconNumber, int cx, int cy) {
     HINSTANCE hInst = GetModuleHandleW(NULL);
+    std::wstring fname = ExtractLowerFileName(path);
 
-    std::wstring pLower = path;
-    std::transform(pLower.begin(), pLower.end(), pLower.begin(), ::towlower);
-    size_t slash = pLower.find_last_of(L"\\/");
-    std::wstring fname = (slash != std::wstring::npos) ? pLower.substr(slash + 1) : pLower;
-
-    if (fname == L"sun.ico" || (path == L"<bundle>" && iconNumber == IDI_ICON_SUN)) {
-        HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_SUN), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-        if (h) return h;
-    }
-    if (fname == L"sun-white.ico" || fname == L"sun-icon-white.ico" || (path == L"<bundle>" && iconNumber == IDI_ICON_SUN_WHITE)) {
-        HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_SUN_WHITE), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-        if (h) return h;
-    }
-    if (fname == L"sun-dark.ico" || fname == L"sun-icon-black.ico" || fname == L"sun-black.ico" || (path == L"<bundle>" && iconNumber == IDI_ICON_SUN_DARK)) {
-        HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_SUN_DARK), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-        if (h) return h;
-    }
-    if (fname == L"moon.ico" || (path == L"<bundle>" && iconNumber == IDI_ICON_MOON)) {
-        HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_MOON), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-        if (h) return h;
-    }
-    if (fname == L"moon-white.ico" || fname == L"moon-icon-white.ico" || (path == L"<bundle>" && iconNumber == IDI_ICON_MOON_WHITE)) {
-        HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_MOON_WHITE), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-        if (h) return h;
-    }
-    if (fname == L"moon-dark.ico" || fname == L"moon-icon-black.ico" || fname == L"moon-black.ico" || (path == L"<bundle>" && iconNumber == IDI_ICON_MOON_DARK)) {
-        HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_MOON_DARK), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-        if (h) return h;
-    }
-    if (fname == L"program.ico" || (path == L"<bundle>" && iconNumber == IDI_APP_ICON)) {
-        HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-        if (h) return h;
+    for (const auto& entry : kBundledIcons) {
+        if (fname == entry.name || (path == L"<bundle>" && iconNumber == entry.resId)) {
+            HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(entry.resId), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
+            if (h) return h;
+        }
     }
 
     std::wstring fullPath = ResolvePath(path.empty() ? L"shell32.dll" : path);

@@ -44,6 +44,91 @@ static winrt::ThemeSwitcherApp::implementation::SettingsWindow* s_currentCapture
 static UINT s_captureMods = 0;
 static winrt::ThemeSwitcherApp::SettingsWindow s_settingsWindow{ nullptr };
 
+namespace
+{
+    struct IconPresetEntry
+    {
+        const wchar_t* file;
+        int iconNumber;
+        const wchar_t* locKey;
+        const wchar_t* defaultLabel;
+    };
+
+    static constexpr IconPresetEntry kLightPresets[] = {
+        { L"sun.ico",       1,  L"Icon_Sun",       L"Sun" },
+        { L"sun-white.ico", 1,  L"Icon_SunWhite",  L"Sun (White)" },
+        { L"sun-dark.ico",  1,  L"Icon_SunDark",   L"Sun (Dark)" },
+        { L"sun-black.ico", 1,  L"Icon_SunBlack",  L"Sun (Black)" },
+        { L"sun-red.ico",   1,  L"Icon_SunRed",    L"Sun (Red)" },
+        { L"sun-orange.ico",1,  L"Icon_SunOrange", L"Sun (Orange)" },
+        { L"sun-green.ico", 1,  L"Icon_SunGreen",  L"Sun (Green)" },
+        { L"sun-teal.ico",  1,  L"Icon_SunTeal",   L"Sun (Teal)" },
+        { L"sun-blue.ico",  1,  L"Icon_SunBlue",   L"Sun (Blue)" },
+        { L"sun-purple.ico",1,  L"Icon_SunPurple", L"Sun (Purple)" },
+        { L"sun-pink.ico",  1,  L"Icon_SunPink",   L"Sun (Pink)" },
+        { L"sun-gray.ico",  1,  L"Icon_SunGray",   L"Sun (Gray)" },
+        { L"SHELL32.dll",   44, L"Icon_Star",      L"Star" },
+        { L"SHELL32.dll",   16, L"Icon_Monitor",   L"Monitor" },
+    };
+
+    static constexpr IconPresetEntry kDarkPresets[] = {
+        { L"moon.ico",        1,  L"Icon_Moon",        L"Moon" },
+        { L"moon-white.ico",  1,  L"Icon_MoonWhite",   L"Moon (White)" },
+        { L"moon-dark.ico",   1,  L"Icon_MoonDark",    L"Moon (Dark)" },
+        { L"moon-yellow.ico", 1,  L"Icon_MoonYellow",  L"Moon (Yellow)" },
+        { L"moon-red.ico",    1,  L"Icon_MoonRed",     L"Moon (Red)" },
+        { L"moon-orange.ico", 1,  L"Icon_MoonOrange",  L"Moon (Orange)" },
+        { L"moon-green.ico",  1,  L"Icon_MoonGreen",   L"Moon (Green)" },
+        { L"moon-teal.ico",   1,  L"Icon_MoonTeal",    L"Moon (Teal)" },
+        { L"moon-purple.ico", 1,  L"Icon_MoonPurple",  L"Moon (Purple)" },
+        { L"moon-pink.ico",   1,  L"Icon_MoonPink",    L"Moon (Pink)" },
+        { L"moon-gray.ico",   1,  L"Icon_MoonGray",    L"Moon (Gray)" },
+        { L"SHELL32.dll",     26, L"Icon_MonitorDark", L"Monitor (Dark)" },
+    };
+
+    static std::wstring NormalizePresetFileName(const std::wstring& path)
+    {
+        std::wstring pLower = path;
+        std::transform(pLower.begin(), pLower.end(), pLower.begin(), ::towlower);
+        size_t slash = pLower.find_last_of(L"\\/");
+        std::wstring fname = (slash != std::wstring::npos) ? pLower.substr(slash + 1) : pLower;
+        if (fname == L"sun-icon-white.ico") return L"sun-white.ico";
+        if (fname == L"sun-icon-black.ico") return L"sun-dark.ico";
+        if (fname == L"moon-icon-white.ico") return L"moon-white.ico";
+        if (fname == L"moon-icon-black.ico" || fname == L"moon-black.ico") return L"moon-dark.ico";
+        return fname;
+    }
+
+    template <size_t N>
+    static void PopulatePresetComboBox(ComboBox const& cb, const IconPresetEntry (&presets)[N])
+    {
+        if (!cb) return;
+        cb.Items().Clear();
+        for (const auto& p : presets)
+        {
+            cb.Items().Append(winrt::box_value(g_Loc.Get(p.locKey, p.defaultLabel)));
+        }
+        cb.Items().Append(winrt::box_value(g_Loc.Get(L"Icon_CustomFile", L"Custom File...")));
+    }
+
+    template <size_t N>
+    static int FindPresetIndex(const std::wstring& path, int iconNum, const IconPresetEntry (&presets)[N])
+    {
+        std::wstring fname = NormalizePresetFileName(path);
+        for (size_t i = 0; i < N; ++i)
+        {
+            std::wstring pLower = presets[i].file;
+            std::transform(pLower.begin(), pLower.end(), pLower.begin(), ::towlower);
+            if (fname == pLower)
+            {
+                if (pLower == L"shell32.dll" && presets[i].iconNumber != iconNum) continue;
+                return static_cast<int>(i);
+            }
+        }
+        return static_cast<int>(N); // "Custom File..."
+    }
+}
+
 struct CityPreset {
     std::wstring name;
     double lat;
@@ -467,34 +552,8 @@ namespace winrt::ThemeSwitcherApp::implementation
     void SettingsWindow::UpdatePresetComboBoxSelections()
     {
         m_isUpdatingUI = true;
-
-        std::wstring pLower = g_Settings.iconFile;
-        std::transform(pLower.begin(), pLower.end(), pLower.begin(), ::towlower);
-        size_t slash = pLower.find_last_of(L"\\/");
-        std::wstring fname = (slash != std::wstring::npos) ? pLower.substr(slash + 1) : pLower;
-
-        int lightIdx = 5; // "Custom File..."
-        if (fname == L"sun.ico") lightIdx = 0;
-        else if (fname == L"sun-white.ico" || fname == L"sun-icon-white.ico") lightIdx = 1;
-        else if (fname == L"sun-dark.ico" || fname == L"sun-icon-black.ico" || fname == L"sun-black.ico") lightIdx = 2;
-        else if (fname == L"shell32.dll" && g_Settings.iconNumber == 44) lightIdx = 3;
-        else if (fname == L"shell32.dll" && g_Settings.iconNumber == 16) lightIdx = 4;
-
-        LightPresetComboBox().SelectedIndex(lightIdx);
-
-        std::wstring dpLower = g_Settings.darkIconFile;
-        std::transform(dpLower.begin(), dpLower.end(), dpLower.begin(), ::towlower);
-        size_t dslash = dpLower.find_last_of(L"\\/");
-        std::wstring dfname = (dslash != std::wstring::npos) ? dpLower.substr(dslash + 1) : dpLower;
-
-        int darkIdx = 4; // "Custom File..."
-        if (dfname == L"moon.ico") darkIdx = 0;
-        else if (dfname == L"moon-white.ico" || dfname == L"moon-icon-white.ico") darkIdx = 1;
-        else if (dfname == L"moon-dark.ico" || dfname == L"moon-icon-black.ico" || dfname == L"moon-black.ico") darkIdx = 2;
-        else if (dfname == L"shell32.dll" && g_Settings.darkIconNumber == 26) darkIdx = 3;
-
-        DarkPresetComboBox().SelectedIndex(darkIdx);
-
+        LightPresetComboBox().SelectedIndex(FindPresetIndex(g_Settings.iconFile, g_Settings.iconNumber, kLightPresets));
+        DarkPresetComboBox().SelectedIndex(FindPresetIndex(g_Settings.darkIconFile, g_Settings.darkIconNumber, kDarkPresets));
         m_isUpdatingUI = false;
     }
 
@@ -1191,44 +1250,26 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             if (m_isUpdatingUI) return;
             int idx = LightPresetComboBox().SelectedIndex();
-            if (idx == 0) // Sun
-            {
-                g_Settings.iconFile = L"sun.ico";
-                g_Settings.iconNumber = 1;
-            }
-            else if (idx == 1) // Sun (White)
-            {
-                g_Settings.iconFile = L"sun-white.ico";
-                g_Settings.iconNumber = 1;
-            }
-            else if (idx == 2) // Sun (Dark)
-            {
-                g_Settings.iconFile = L"sun-dark.ico";
-                g_Settings.iconNumber = 1;
-            }
-            else if (idx == 3) // Star
-            {
-                wchar_t sysDir[MAX_PATH] = { 0 };
-                GetSystemDirectoryW(sysDir, MAX_PATH);
-                g_Settings.iconFile = std::wstring(sysDir) + L"\\SHELL32.dll";
-                g_Settings.iconNumber = 44;
-            }
-            else if (idx == 4) // Monitor
-            {
-                wchar_t sysDir[MAX_PATH] = { 0 };
-                GetSystemDirectoryW(sysDir, MAX_PATH);
-                g_Settings.iconFile = std::wstring(sysDir) + L"\\SHELL32.dll";
-                g_Settings.iconNumber = 16;
-            }
-            else if (idx == 5) // Custom File...
+            constexpr int presetCount = static_cast<int>(std::size(kLightPresets));
+            if (idx == presetCount)
             {
                 browseCustomIcon(false);
                 return;
             }
+            if (idx < 0 || idx > presetCount) return;
+
+            const auto& preset = kLightPresets[idx];
+            if (_wcsicmp(preset.file, L"SHELL32.dll") == 0)
+            {
+                wchar_t sysDir[MAX_PATH] = { 0 };
+                GetSystemDirectoryW(sysDir, MAX_PATH);
+                g_Settings.iconFile = std::wstring(sysDir) + L"\\SHELL32.dll";
+            }
             else
             {
-                return;
+                g_Settings.iconFile = preset.file;
             }
+            g_Settings.iconNumber = preset.iconNumber;
             g_Settings.Save();
             UpdateIconPreviews();
             TrayIcon::SyncUI();
@@ -1245,37 +1286,26 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             if (m_isUpdatingUI) return;
             int idx = DarkPresetComboBox().SelectedIndex();
-            if (idx == 0) // Moon
-            {
-                g_Settings.darkIconFile = L"moon.ico";
-                g_Settings.darkIconNumber = 1;
-            }
-            else if (idx == 1) // Moon (White)
-            {
-                g_Settings.darkIconFile = L"moon-white.ico";
-                g_Settings.darkIconNumber = 1;
-            }
-            else if (idx == 2) // Moon (Dark)
-            {
-                g_Settings.darkIconFile = L"moon-dark.ico";
-                g_Settings.darkIconNumber = 1;
-            }
-            else if (idx == 3) // Monitor (Dark)
-            {
-                wchar_t sysDir[MAX_PATH] = { 0 };
-                GetSystemDirectoryW(sysDir, MAX_PATH);
-                g_Settings.darkIconFile = std::wstring(sysDir) + L"\\SHELL32.dll";
-                g_Settings.darkIconNumber = 26;
-            }
-            else if (idx == 4) // Custom File...
+            constexpr int presetCount = static_cast<int>(std::size(kDarkPresets));
+            if (idx == presetCount)
             {
                 browseCustomIcon(true);
                 return;
             }
+            if (idx < 0 || idx > presetCount) return;
+
+            const auto& preset = kDarkPresets[idx];
+            if (_wcsicmp(preset.file, L"SHELL32.dll") == 0)
+            {
+                wchar_t sysDir[MAX_PATH] = { 0 };
+                GetSystemDirectoryW(sysDir, MAX_PATH);
+                g_Settings.darkIconFile = std::wstring(sysDir) + L"\\SHELL32.dll";
+            }
             else
             {
-                return;
+                g_Settings.darkIconFile = preset.file;
             }
+            g_Settings.darkIconNumber = preset.iconNumber;
             g_Settings.Save();
             UpdateIconPreviews();
             TrayIcon::SyncUI();
@@ -1655,23 +1685,19 @@ namespace winrt::ThemeSwitcherApp::implementation
         LightIconPathText().Text(g_Loc.Get(L"Icon_LightDesc", L"Choose a preset icon or browse for a custom icon file"));
         BrowseLightIconButton().Content(winrt::box_value(g_Loc.Get(L"Icon_Browse", L"Browse...")));
         LightPresetComboBox().PlaceholderText(g_Loc.Get(L"Icon_SelectPreset", L"Select preset..."));
-        LightPresetItemSun().Content(winrt::box_value(g_Loc.Get(L"Icon_Sun", L"Sun")));
-        LightPresetItemSunWhite().Content(winrt::box_value(g_Loc.Get(L"Icon_SunWhite", L"Sun (White)")));
-        LightPresetItemSunDark().Content(winrt::box_value(g_Loc.Get(L"Icon_SunDark", L"Sun (Dark)")));
-        LightPresetItemStar().Content(winrt::box_value(g_Loc.Get(L"Icon_Star", L"Star")));
-        LightPresetItemMonitor().Content(winrt::box_value(g_Loc.Get(L"Icon_Monitor", L"Monitor")));
-        LightPresetItemCustom().Content(winrt::box_value(g_Loc.Get(L"Icon_CustomFile", L"Custom File...")));
+        m_isUpdatingUI = true;
+        PopulatePresetComboBox(LightPresetComboBox(), kLightPresets);
+        m_isUpdatingUI = false;
 
         DarkIconSectionTitle().Text(g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"));
         DarkIconTitleText().Text(g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"));
         DarkIconPathText().Text(g_Loc.Get(L"Icon_DarkDesc", L"Choose a preset icon or browse for a custom icon file in dark mode"));
         BrowseDarkIconButton().Content(winrt::box_value(g_Loc.Get(L"Icon_Browse", L"Browse...")));
         DarkPresetComboBox().PlaceholderText(g_Loc.Get(L"Icon_SelectPreset", L"Select preset..."));
-        DarkPresetItemMoon().Content(winrt::box_value(g_Loc.Get(L"Icon_Moon", L"Moon")));
-        DarkPresetItemMoonWhite().Content(winrt::box_value(g_Loc.Get(L"Icon_MoonWhite", L"Moon (White)")));
-        DarkPresetItemMoonDark().Content(winrt::box_value(g_Loc.Get(L"Icon_MoonDark", L"Moon (Dark)")));
-        DarkPresetItemMonitorDark().Content(winrt::box_value(g_Loc.Get(L"Icon_MonitorDark", L"Monitor (Dark)")));
-        DarkPresetItemCustom().Content(winrt::box_value(g_Loc.Get(L"Icon_CustomFile", L"Custom File...")));
+        m_isUpdatingUI = true;
+        PopulatePresetComboBox(DarkPresetComboBox(), kDarkPresets);
+        m_isUpdatingUI = false;
+        UpdatePresetComboBoxSelections();
 
         ShortcutsHeaderTitle().Text(g_Loc.Get(L"Hk_HeaderTitle", L"Shortcut Settings"));
         ShortcutsHeaderSubtitle().Text(g_Loc.Get(L"Hk_HeaderSubtitle", L"Configure global keyboard shortcuts to toggle theme anywhere"));

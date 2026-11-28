@@ -7,6 +7,23 @@
 #define IDI_ICON_SUN_DARK               105
 #define IDI_ICON_MOON_WHITE             106
 #define IDI_ICON_MOON_DARK              107
+#define IDI_ICON_SUN_BLACK              108
+#define IDI_ICON_SUN_RED                109
+#define IDI_ICON_SUN_ORANGE             110
+#define IDI_ICON_SUN_GREEN              111
+#define IDI_ICON_SUN_TEAL               112
+#define IDI_ICON_SUN_BLUE               113
+#define IDI_ICON_SUN_PURPLE             114
+#define IDI_ICON_SUN_PINK               115
+#define IDI_ICON_SUN_GRAY               116
+#define IDI_ICON_MOON_YELLOW            117
+#define IDI_ICON_MOON_RED               118
+#define IDI_ICON_MOON_ORANGE            119
+#define IDI_ICON_MOON_GREEN             120
+#define IDI_ICON_MOON_TEAL              121
+#define IDI_ICON_MOON_PURPLE            122
+#define IDI_ICON_MOON_PINK              123
+#define IDI_ICON_MOON_GRAY              124
 
 // Tray context menu items
 #define IDM_TRAY_TOGGLE                 1001
