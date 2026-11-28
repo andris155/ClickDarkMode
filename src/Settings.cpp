@@ -187,10 +187,16 @@ void AppSettings::Load() {
     // Hotkey & HotkeyEnabled
     GetPrivateProfileStringW(L"Settings", L"Hotkey", L"^!t", buf, MAX_PATH, ini.c_str());
     hotkey = (wcslen(buf) > 0) ? buf : L"^!t";
+    GetPrivateProfileStringW(L"Settings", L"DarkHotkey", L"^!d", buf, MAX_PATH, ini.c_str());
+    darkHotkey = (wcslen(buf) > 0) ? buf : L"^!d";
+    GetPrivateProfileStringW(L"Settings", L"LightHotkey", L"^!l", buf, MAX_PATH, ini.c_str());
+    lightHotkey = (wcslen(buf) > 0) ? buf : L"^!l";
     hotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"HotkeyEnabled", 0, ini.c_str()) == 1);
+    forceHotkeysEnabled = (GetPrivateProfileIntW(L"Settings", L"ForceHotkeysEnabled", 0, ini.c_str()) == 1);
 
     // OSD Settings
     osdHotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnHotkey", 1, ini.c_str()) == 1);
+    osdForceHotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnForceHotkey", 1, ini.c_str()) == 1);
     osdIconClickEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnTrayClick", 1, ini.c_str()) == 1);
     osdTimeoutMs = (int)GetPrivateProfileIntW(L"Settings", L"OsdTimeoutMs", 2000, ini.c_str());
     if (osdTimeoutMs < 200) osdTimeoutMs = 2000;
@@ -253,8 +259,12 @@ void AppSettings::Save() {
     content += L"DarkIconFile=" + darkIconFile + L"\r\n";
     content += L"DarkIconNumber=" + std::to_wstring(darkIconNumber) + L"\r\n";
     content += L"Hotkey=" + hotkey + L"\r\n";
+    content += L"DarkHotkey=" + darkHotkey + L"\r\n";
+    content += L"LightHotkey=" + lightHotkey + L"\r\n";
     content += L"HotkeyEnabled=" + std::wstring(hotkeyEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"ForceHotkeysEnabled=" + std::wstring(forceHotkeysEnabled ? L"1" : L"0") + L"\r\n";
     content += L"ShowOsdOnHotkey=" + std::wstring(osdHotkeyEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"ShowOsdOnForceHotkey=" + std::wstring(osdForceHotkeyEnabled ? L"1" : L"0") + L"\r\n";
     content += L"ShowOsdOnTrayClick=" + std::wstring(osdIconClickEnabled ? L"1" : L"0") + L"\r\n";
     content += L"OsdTimeoutMs=" + std::to_wstring(osdTimeoutMs) + L"\r\n";
     content += L"OsdTheme=" + std::to_wstring(osdTheme) + L"\r\n";

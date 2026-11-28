@@ -6,8 +6,9 @@
 
 namespace HotkeyManager {
 
-static std::wstring s_activeHotkeyStr = L"";
-static bool s_isRegistered = false;
+static bool s_isToggleRegistered = false;
+static bool s_isDarkRegistered = false;
+static bool s_isLightRegistered = false;
 static HWND s_hBoundWnd = NULL;
 
 std::wstring GetKeyDisplayName(UINT vk) {
@@ -180,6 +181,17 @@ std::wstring FormatPreview(bool useWin, const std::wstring& baseHk) {
     return FormatPreview(parsed);
 }
 
+static bool RegisterSingleHotkey(HWND target, int id, const std::wstring& hkStr) {
+    if (hkStr.empty()) return false;
+    ParsedHotkey hk = ParseAhkHotkey(hkStr);
+    if (!hk.isValid) return false;
+    BOOL res = RegisterHotKey(target, id, hk.fsModifiers | MOD_NOREPEAT, hk.vk);
+    if (!res) {
+        res = RegisterHotKey(target, id, hk.fsModifiers, hk.vk);
+    }
+    return (res != FALSE);
+}
+
 bool Register(HWND hWnd) {
     if (hWnd) s_hBoundWnd = hWnd;
     if (!s_hBoundWnd) {
@@ -190,26 +202,14 @@ bool Register(HWND hWnd) {
 
     Unregister(target);
 
-    if (!g_Settings.hotkeyEnabled || g_Settings.hotkey.empty()) {
-        return false;
+    if (g_Settings.hotkeyEnabled) {
+        s_isToggleRegistered = RegisterSingleHotkey(target, ID_HOTKEY_TOGGLE, g_Settings.hotkey);
     }
-
-    ParsedHotkey hk = ParseAhkHotkey(g_Settings.hotkey);
-    if (!hk.isValid) {
-        return false;
+    if (g_Settings.forceHotkeysEnabled) {
+        s_isDarkRegistered = RegisterSingleHotkey(target, ID_HOTKEY_DARK, g_Settings.darkHotkey);
+        s_isLightRegistered = RegisterSingleHotkey(target, ID_HOTKEY_LIGHT, g_Settings.lightHotkey);
     }
-
-    BOOL res = RegisterHotKey(target, ID_HOTKEY_TOGGLE, hk.fsModifiers | MOD_NOREPEAT, hk.vk);
-    if (!res) {
-        res = RegisterHotKey(target, ID_HOTKEY_TOGGLE, hk.fsModifiers, hk.vk);
-    }
-
-    if (res) {
-        s_isRegistered = true;
-        s_activeHotkeyStr = g_Settings.hotkey;
-        return true;
-    }
-    return false;
+    return s_isToggleRegistered || s_isDarkRegistered || s_isLightRegistered;
 }
 
 void Unregister(HWND hWnd) {
@@ -217,15 +217,32 @@ void Unregister(HWND hWnd) {
     if (!target) {
         target = FindWindowW(L"ClickDarkMode_MessageWndClass", NULL);
     }
-    if (s_isRegistered && target) {
+    if (!target) return;
+    if (s_isToggleRegistered) {
         UnregisterHotKey(target, ID_HOTKEY_TOGGLE);
-        s_isRegistered = false;
-        s_activeHotkeyStr = L"";
+        s_isToggleRegistered = false;
+    }
+    if (s_isDarkRegistered) {
+        UnregisterHotKey(target, ID_HOTKEY_DARK);
+        s_isDarkRegistered = false;
+    }
+    if (s_isLightRegistered) {
+        UnregisterHotKey(target, ID_HOTKEY_LIGHT);
+        s_isLightRegistered = false;
     }
 }
 
 bool IsRegistered() {
-    return s_isRegistered;
+    return s_isToggleRegistered;
+}
+
+bool HasConflict() {
+    if (g_Settings.hotkeyEnabled && !g_Settings.hotkey.empty() && !s_isToggleRegistered) return true;
+    if (g_Settings.forceHotkeysEnabled) {
+        if (!g_Settings.darkHotkey.empty() && !s_isDarkRegistered) return true;
+        if (!g_Settings.lightHotkey.empty() && !s_isLightRegistered) return true;
+    }
+    return false;
 }
 
 } // namespace HotkeyManager

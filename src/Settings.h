@@ -23,9 +23,13 @@ struct AppSettings {
     int darkIconNumber = 1;
 
     bool hotkeyEnabled = false;
+    bool forceHotkeysEnabled = false;
     std::wstring hotkey = L"^!t";
+    std::wstring darkHotkey = L"^!d";
+    std::wstring lightHotkey = L"^!l";
 
-    bool osdHotkeyEnabled = true;     // Show OSD banner on hotkey toggle (default: true)
+    bool osdHotkeyEnabled = true;      // Show OSD banner on toggle shortcut (default: true)
+    bool osdForceHotkeyEnabled = true; // Show OSD banner on force dark/light shortcut (default: true)
     bool osdIconClickEnabled = true;  // Show OSD banner on tray icon click (default: true)
     int osdTimeoutMs = 2000;          // OSD banner duration in ms (default: 2000)
     int osdTheme = 0;                 // 0 = Follow the theme (default), 1 = Dark, 2 = Light

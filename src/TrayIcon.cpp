@@ -6,6 +6,8 @@
 #include "ThemeHelper.h"
 #include "DpiHelper.h"
 #include "App.xaml.h"
+#include "OverlayWindow.h"
+#include "ScheduleManager.h"
 #include "resource.h"
 
 #include <microsoft.ui.xaml.window.h>
@@ -50,6 +52,13 @@ static winrt::Microsoft::UI::Xaml::Window s_trayMenuWindow{ nullptr };
 static winrt::Microsoft::UI::Xaml::Controls::Grid s_trayMenuRoot{ nullptr };
 static winrt::Microsoft::UI::Xaml::Controls::MenuFlyout s_trayMenuFlyout{ nullptr };
 static winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem s_toggleItem{ nullptr };
+static winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSubItem s_modeSubMenu{ nullptr };
+static winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem s_darkModeItem{ nullptr };
+static winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem s_lightModeItem{ nullptr };
+static winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSubItem s_targetSubMenu{ nullptr };
+static winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem s_targetBothItem{ nullptr };
+static winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem s_targetAppsItem{ nullptr };
+static winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem s_targetSystemItem{ nullptr };
 static winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem s_settingsItem{ nullptr };
 static winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem s_aboutItem{ nullptr };
 static winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem s_exitItem{ nullptr };
@@ -322,6 +331,72 @@ static void InitTrayMenu() {
         });
         s_trayMenuFlyout.Items().Append(s_toggleItem);
 
+        // 1a. Mode Submenu (Dark Mode / Light Mode)
+        s_modeSubMenu = winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSubItem();
+        s_modeSubMenu.Text(g_Loc.Get(L"Tray_Mode", L"Mode"));
+        auto iconMode = winrt::Microsoft::UI::Xaml::Controls::FontIcon();
+        iconMode.Glyph(L"\xE706");
+        s_modeSubMenu.Icon(iconMode);
+
+        auto makeModeItem = [](int targetState, const wchar_t* glyph, const wchar_t* label) {
+            auto item = winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem();
+            item.Text(label);
+            item.Height(32.0);
+            item.Padding({ 11.0, 4.0, 11.0, 5.0 });
+            auto icon = winrt::Microsoft::UI::Xaml::Controls::FontIcon();
+            icon.Glyph(glyph);
+            item.Icon(icon);
+            item.Click([targetState](auto&&, auto&&) {
+                if (s_trayMenuFlyout) {
+                    s_trayMenuFlyout.Hide();
+                }
+                ScheduleManager::ClearPowerDarkOverride();
+                ThemeManager::SetState(targetState, g_Settings.osdIconClickEnabled);
+            });
+            return item;
+        };
+
+        s_darkModeItem = makeModeItem(0, L"\xE708", g_Loc.Get(L"OSD_DarkMode", L"Dark Mode").c_str());
+        s_lightModeItem = makeModeItem(1, L"\xE706", g_Loc.Get(L"OSD_LightMode", L"Light Mode").c_str());
+        s_modeSubMenu.Items().Append(s_darkModeItem);
+        s_modeSubMenu.Items().Append(s_lightModeItem);
+        s_trayMenuFlyout.Items().Append(s_modeSubMenu);
+
+        // 1b. Target Submenu (Apps & Windows / Apps Only / Windows Only)
+        s_targetSubMenu = winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSubItem();
+        s_targetSubMenu.Text(g_Loc.Get(L"Tray_Target", L"Target"));
+        auto iconTarget = winrt::Microsoft::UI::Xaml::Controls::FontIcon();
+        iconTarget.Glyph(L"\xE7F4");
+        s_targetSubMenu.Icon(iconTarget);
+
+        auto makeTargetItem = [](const wchar_t* targetVal, const wchar_t* label) {
+            auto item = winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem();
+            item.Text(label);
+            item.Height(32.0);
+            item.Padding({ 11.0, 4.0, 11.0, 5.0 });
+            item.Click([targetVal](auto&&, auto&&) {
+                if (s_trayMenuFlyout) {
+                    s_trayMenuFlyout.Hide();
+                }
+                if (g_Settings.target != targetVal) {
+                    g_Settings.target = targetVal;
+                    g_Settings.Save();
+                    SyncUI();
+                    g_OverlayWindow.SyncWithSystem();
+                    OnSettingsThemeChanged();
+                }
+            });
+            return item;
+        };
+
+        s_targetBothItem = makeTargetItem(L"Both", g_Loc.Get(L"OSD_TargetBoth", L"Apps & Windows").c_str());
+        s_targetAppsItem = makeTargetItem(L"Apps", g_Loc.Get(L"OSD_TargetApps", L"Apps Only").c_str());
+        s_targetSystemItem = makeTargetItem(L"System", g_Loc.Get(L"OSD_TargetSystem", L"Windows Only").c_str());
+        s_targetSubMenu.Items().Append(s_targetBothItem);
+        s_targetSubMenu.Items().Append(s_targetAppsItem);
+        s_targetSubMenu.Items().Append(s_targetSystemItem);
+        s_trayMenuFlyout.Items().Append(s_targetSubMenu);
+
         // Separator
         s_trayMenuFlyout.Items().Append(winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSeparator());
 
@@ -538,8 +613,37 @@ void ShowContextMenu() {
             return;
         }
 
-        // Update localized texts for menu items
-        if (s_toggleItem) s_toggleItem.Text(g_Loc.Get(L"Tray_Toggle", L"Toggle Mode"));
+        // Update localized texts and active mode state for menu items
+        int curState = ThemeManager::GetState();
+        if (s_toggleItem) {
+            std::wstring toggleLabel = g_Loc.Get(L"Tray_Toggle", L"Toggle Mode");
+            if (curState == -1) {
+                toggleLabel += L" (" + g_Loc.Get(L"Tray_Mixed", L"Mixed") + L")";
+            }
+            s_toggleItem.Text(toggleLabel);
+        }
+        if (s_modeSubMenu) s_modeSubMenu.Text(g_Loc.Get(L"Tray_Mode", L"Mode"));
+        if (s_darkModeItem) {
+            s_darkModeItem.Text(g_Loc.Get(L"OSD_DarkMode", L"Dark Mode"));
+            s_darkModeItem.IsChecked(curState == 0);
+        }
+        if (s_lightModeItem) {
+            s_lightModeItem.Text(g_Loc.Get(L"OSD_LightMode", L"Light Mode"));
+            s_lightModeItem.IsChecked(curState == 1);
+        }
+        if (s_targetSubMenu) s_targetSubMenu.Text(g_Loc.Get(L"Tray_Target", L"Target"));
+        if (s_targetBothItem) {
+            s_targetBothItem.Text(g_Loc.Get(L"OSD_TargetBoth", L"Apps & Windows"));
+            s_targetBothItem.IsChecked(g_Settings.target == L"Both");
+        }
+        if (s_targetAppsItem) {
+            s_targetAppsItem.Text(g_Loc.Get(L"OSD_TargetApps", L"Apps Only"));
+            s_targetAppsItem.IsChecked(g_Settings.target == L"Apps");
+        }
+        if (s_targetSystemItem) {
+            s_targetSystemItem.Text(g_Loc.Get(L"OSD_TargetSystem", L"Windows Only"));
+            s_targetSystemItem.IsChecked(g_Settings.target == L"System");
+        }
         if (s_settingsItem) s_settingsItem.Text(g_Loc.Get(L"Tray_Settings", L"Settings..."));
         if (s_exitItem) s_exitItem.Text(g_Loc.Get(L"Tray_Exit", L"Exit"));
 

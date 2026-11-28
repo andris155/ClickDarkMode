@@ -35,6 +35,8 @@
 
 // Hotkey IDs
 #define ID_HOTKEY_TOGGLE                2001
+#define ID_HOTKEY_DARK                  2002
+#define ID_HOTKEY_LIGHT                 2003
 
 // IPC Event Names
 #define EVENT_NAME_SHOW_SETTINGS        L"ClickDarkMode_Event_ShowSettings"

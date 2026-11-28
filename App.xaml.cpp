@@ -158,6 +158,16 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             {
                 ThemeManager::Toggle(true);
             }
+            else if (wParam == ID_HOTKEY_DARK)
+            {
+                ScheduleManager::ClearPowerDarkOverride();
+                ThemeManager::SetState(0, g_Settings.osdForceHotkeyEnabled);
+            }
+            else if (wParam == ID_HOTKEY_LIGHT)
+            {
+                ScheduleManager::ClearPowerDarkOverride();
+                ThemeManager::SetState(1, g_Settings.osdForceHotkeyEnabled);
+            }
             return 0;
         }
 

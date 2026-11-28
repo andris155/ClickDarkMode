@@ -583,14 +583,20 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void SettingsWindow::UpdateHotkeyVisibility()
     {
-        auto vis = g_Settings.hotkeyEnabled ? Visibility::Visible : Visibility::Collapsed;
-        HotkeyCombinationCard().Visibility(vis);
-        HotkeyOsdCard().Visibility(vis);
-        ResetHotkeysCard().Visibility(vis);
+        auto toggleVis = g_Settings.hotkeyEnabled ? Visibility::Visible : Visibility::Collapsed;
+        auto forceVis = g_Settings.forceHotkeysEnabled ? Visibility::Visible : Visibility::Collapsed;
+        auto anyVis = (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled) ? Visibility::Visible : Visibility::Collapsed;
+        HotkeyCombinationCard().Visibility(toggleVis);
+        HotkeyOsdCard().Visibility(toggleVis);
+        ForceHotkeysCard().Visibility(Visibility::Visible);
+        DarkHotkeyCombinationCard().Visibility(forceVis);
+        LightHotkeyCombinationCard().Visibility(forceVis);
+        ForceHotkeyOsdCard().Visibility(forceVis);
+        ResetHotkeysCard().Visibility(anyVis);
 
         if (HotkeyConflictInfoBar())
         {
-            if (g_Settings.hotkeyEnabled && !HotkeyManager::IsRegistered())
+            if (HotkeyManager::HasConflict())
             {
                 HotkeyConflictInfoBar().Title(g_Loc.Get(L"Hk_ConflictTitle", L"Shortcut conflict"));
                 HotkeyConflictInfoBar().Message(g_Loc.Get(L"Hk_ConflictMsg", L"This shortcut is already in use by another application. Please choose a different key combination."));
@@ -787,8 +793,12 @@ namespace winrt::ThemeSwitcherApp::implementation
                 { g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"), catTray, L"dark icon browse preset moon white dark crescent monitor hold fehér sötét félhold ico választás", L"Tray", DarkPresetComboBox() },
 
                 // Shortcuts
-                { g_Loc.Get(L"Hk_EnableCheckbox", L"Enable Global Shortcut"), catSc, L"hotkey shortcut global enable gyorsbillentyű engedélyezés billentyű", L"Shortcuts", HotkeyToggle() },
+                { g_Loc.Get(L"Hk_EnableShortcut", L"Enable Shortcut"), catSc, L"hotkey shortcut toggle enable gyorsbillentyű engedélyezés billentyű", L"Shortcuts", HotkeyToggle() },
                 { g_Loc.Get(L"Hk_CombinationLabel", L"Shortcut Combination"), catSc, L"hotkey combination key capture ctrl alt shift win billentyűkombináció", L"Shortcuts", CaptureHotkeyButton() },
+                { g_Loc.Get(L"Hk_ForceHotkeysTitle", L"Force Dark / Light Shortcuts"), catSc, L"force dark light shortcuts enable engedélyezés gyorsbillentyű", L"Shortcuts", ForceHotkeysToggle() },
+                { g_Loc.Get(L"Hk_DarkCombinationLabel", L"Force Dark Mode Shortcut"), catSc, L"hotkey dark mode shortcut sötét mód gyorsbillentyű", L"Shortcuts", CaptureDarkHotkeyButton() },
+                { g_Loc.Get(L"Hk_LightCombinationLabel", L"Force Light Mode Shortcut"), catSc, L"hotkey light mode shortcut világos mód gyorsbillentyű", L"Shortcuts", CaptureLightHotkeyButton() },
+                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"force shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", ForceHotkeyOsdToggle() },
                 { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", HotkeyOsdToggle() },
                 { g_Loc.Get(L"Hk_ResetShortcutsTitle", L"Reset Shortcuts"), catSc, L"reset shortcuts hotkeys default alaphelyzet visszaállítás", L"Shortcuts", ResetHotkeysButton() },
 
@@ -1141,8 +1151,12 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.darkIconFile = L"moon.ico";
             g_Settings.darkIconNumber = 1;
             g_Settings.hotkeyEnabled = false;
+            g_Settings.forceHotkeysEnabled = false;
             g_Settings.hotkey = L"^!t";
+            g_Settings.darkHotkey = L"^!d";
+            g_Settings.lightHotkey = L"^!l";
             g_Settings.osdHotkeyEnabled = true;
+            g_Settings.osdForceHotkeyEnabled = true;
             g_Settings.osdIconClickEnabled = true;
             g_Settings.osdTimeoutMs = 2000;
             g_Settings.osdTheme = 0;
@@ -1318,7 +1332,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.hotkeyEnabled = HotkeyToggle().IsOn();
             HotkeyStatusText().Text(g_Loc.Get(g_Settings.hotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.hotkeyEnabled ? L"On" : L"Off").c_str());
             g_Settings.Save();
-            if (g_Settings.hotkeyEnabled) HotkeyManager::Register();
+            if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled) HotkeyManager::Register();
             else HotkeyManager::Unregister();
             UpdateHotkeyVisibility();
         });
@@ -1333,27 +1347,55 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_OverlayWindow.SyncWithSystem();
         });
 
-        // Hotkey Capture Button
-        CaptureHotkeyButton().Click([this](auto&&, auto&&)
+        auto toggleCapture = [this](int target)
         {
-            if (m_isCapturing)
+            if (m_isCapturing && m_captureTarget == target)
             {
                 StopCapture(false);
             }
             else
             {
-                StartCapture();
+                StartCapture(target);
             }
+        };
+
+        // Force Dark / Light Hotkeys Toggle
+        ForceHotkeysToggle().Toggled([this](auto&&, auto&&)
+        {
+            if (m_isUpdatingUI) return;
+            g_Settings.forceHotkeysEnabled = ForceHotkeysToggle().IsOn();
+            ForceHotkeysStatusText().Text(g_Loc.Get(g_Settings.forceHotkeysEnabled ? L"Common_On" : L"Common_Off", g_Settings.forceHotkeysEnabled ? L"On" : L"Off").c_str());
+            g_Settings.Save();
+            if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled) HotkeyManager::Register();
+            else HotkeyManager::Unregister();
+            UpdateHotkeyVisibility();
         });
+
+        // Force Hotkey OSD Toggle
+        ForceHotkeyOsdToggle().Toggled([this](auto&&, auto&&)
+        {
+            if (m_isUpdatingUI) return;
+            g_Settings.osdForceHotkeyEnabled = ForceHotkeyOsdToggle().IsOn();
+            ForceHotkeyOsdStatusText().Text(g_Loc.Get(g_Settings.osdForceHotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdForceHotkeyEnabled ? L"On" : L"Off").c_str());
+            g_Settings.Save();
+            g_OverlayWindow.SyncWithSystem();
+        });
+
+        // Hotkey Capture Buttons
+        CaptureHotkeyButton().Click([toggleCapture](auto&&, auto&&) { toggleCapture(0); });
+        CaptureDarkHotkeyButton().Click([toggleCapture](auto&&, auto&&) { toggleCapture(1); });
+        CaptureLightHotkeyButton().Click([toggleCapture](auto&&, auto&&) { toggleCapture(2); });
 
         // Reset Hotkeys Button
         ResetHotkeysButton().Click([this](auto&&, auto&&)
         {
+            StopCapture(false);
             g_Settings.hotkey = L"^!t";
+            g_Settings.darkHotkey = L"^!d";
+            g_Settings.lightHotkey = L"^!l";
             g_Settings.Save();
-            auto parsed = HotkeyManager::ParseAhkHotkey(g_Settings.hotkey);
-            CaptureHotkeyButton().Content(winrt::box_value(HotkeyManager::FormatPreview(parsed)));
-            if (g_Settings.hotkeyEnabled) HotkeyManager::Register();
+            UpdateHotkeyButtonPreviews();
+            if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled) HotkeyManager::Register();
             UpdateHotkeyVisibility();
         });
 
@@ -1702,12 +1744,20 @@ namespace winrt::ThemeSwitcherApp::implementation
         ShortcutsHeaderTitle().Text(g_Loc.Get(L"Hk_HeaderTitle", L"Shortcut Settings"));
         ShortcutsHeaderSubtitle().Text(g_Loc.Get(L"Hk_HeaderSubtitle", L"Configure global keyboard shortcuts to toggle theme anywhere"));
         GlobalShortcutSectionTitle().Text(g_Loc.Get(L"Hk_GlobalSection", L"Global Shortcut"));
-        HotkeyEnableTitleText().Text(g_Loc.Get(L"Hk_EnableCheckbox", L"Enable Global Shortcut"));
+        HotkeyEnableTitleText().Text(g_Loc.Get(L"Hk_EnableShortcut", L"Enable Shortcut"));
         HotkeyEnableDescText().Text(g_Loc.Get(L"Hk_EnableDesc", L"Press a keyboard shortcut combination anytime to toggle theme immediately"));
         HotkeyCombinationTitleText().Text(g_Loc.Get(L"Hk_CombinationLabel", L"Shortcut Combination"));
         HotkeyCombinationDescText().Text(g_Loc.Get(L"Hk_CombinationDesc", L"Click the button and press your desired key combination"));
+        ForceHotkeysTitleText().Text(g_Loc.Get(L"Hk_ForceHotkeysTitle", L"Force Dark / Light Shortcuts"));
+        ForceHotkeysDescText().Text(g_Loc.Get(L"Hk_ForceHotkeysDesc", L"Enable separate shortcuts to switch directly to Dark or Light mode"));
+        DarkHotkeyCombinationTitleText().Text(g_Loc.Get(L"Hk_DarkCombinationLabel", L"Force Dark Mode Shortcut"));
+        DarkHotkeyCombinationDescText().Text(g_Loc.Get(L"Hk_DarkCombinationDesc", L"Shortcut to switch directly to Dark Mode"));
+        LightHotkeyCombinationTitleText().Text(g_Loc.Get(L"Hk_LightCombinationLabel", L"Force Light Mode Shortcut"));
+        LightHotkeyCombinationDescText().Text(g_Loc.Get(L"Hk_LightCombinationDesc", L"Shortcut to switch directly to Light Mode"));
         HotkeyOsdTitleText().Text(g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"));
         HotkeyOsdDescText().Text(g_Loc.Get(L"Hk_ShowOsdDesc", L"Display a floating notification banner when toggling theme with shortcut"));
+        ForceHotkeyOsdTitleText().Text(g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"));
+        ForceHotkeyOsdDescText().Text(g_Loc.Get(L"Hk_ForceShowOsdDesc", L"Display a floating notification banner when switching with Force Dark / Light shortcuts"));
         ResetShortcutsTitleText().Text(g_Loc.Get(L"Hk_ResetShortcutsTitle", L"Reset Shortcuts"));
         ResetShortcutsDescText().Text(g_Loc.Get(L"Hk_ResetShortcutsDesc", L"Restore shortcut to default (Ctrl + Alt + T)"));
         ResetHotkeysButton().Content(winrt::box_value(g_Loc.Get(L"Hk_ResetShortcutsBtn", L"Reset Hotkeys")));
@@ -1903,14 +1953,17 @@ namespace winrt::ThemeSwitcherApp::implementation
         // Hotkey
         HotkeyToggle().IsOn(g_Settings.hotkeyEnabled);
         HotkeyStatusText().Text(g_Loc.Get(g_Settings.hotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.hotkeyEnabled ? L"On" : L"Off").c_str());
+        ForceHotkeysToggle().IsOn(g_Settings.forceHotkeysEnabled);
+        ForceHotkeysStatusText().Text(g_Loc.Get(g_Settings.forceHotkeysEnabled ? L"Common_On" : L"Common_Off", g_Settings.forceHotkeysEnabled ? L"On" : L"Off").c_str());
         UpdateHotkeyVisibility();
 
         // Hotkey OSD
         HotkeyOsdToggle().IsOn(g_Settings.osdHotkeyEnabled);
         HotkeyOsdStatusText().Text(g_Loc.Get(g_Settings.osdHotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdHotkeyEnabled ? L"On" : L"Off").c_str());
+        ForceHotkeyOsdToggle().IsOn(g_Settings.osdForceHotkeyEnabled);
+        ForceHotkeyOsdStatusText().Text(g_Loc.Get(g_Settings.osdForceHotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdForceHotkeyEnabled ? L"On" : L"Off").c_str());
 
-        auto parsed = HotkeyManager::ParseAhkHotkey(g_Settings.hotkey);
-        CaptureHotkeyButton().Content(winrt::box_value(HotkeyManager::FormatPreview(parsed)));
+        UpdateHotkeyButtonPreviews();
 
         // Schedule Mode
         int schedMode = g_Settings.scheduleMode;
@@ -2261,7 +2314,10 @@ namespace winrt::ThemeSwitcherApp::implementation
             hint += g_Loc.Get(L"Hk_PressAnyKey", L"Press any key...") + L" ]";
         }
 
-        CaptureHotkeyButton().Content(winrt::box_value(hint));
+        auto targetBtn = (m_captureTarget == 1) ? CaptureDarkHotkeyButton()
+            : (m_captureTarget == 2) ? CaptureLightHotkeyButton()
+            : CaptureHotkeyButton();
+        targetBtn.Content(winrt::box_value(hint));
     }
 
     LRESULT CALLBACK SettingsWindow::LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
@@ -2301,10 +2357,22 @@ namespace winrt::ThemeSwitcherApp::implementation
         return CallNextHookEx(s_hKeyboardHook, nCode, wParam, lParam);
     }
 
-    void SettingsWindow::StartCapture()
+    void SettingsWindow::UpdateHotkeyButtonPreviews()
+    {
+        auto formatOrNone = [](const std::wstring& hkStr) -> winrt::hstring {
+            if (hkStr.empty()) return winrt::hstring(g_Loc.Get(L"Hk_None", L"(None)"));
+            return winrt::hstring(HotkeyManager::FormatPreview(HotkeyManager::ParseAhkHotkey(hkStr)));
+        };
+        CaptureHotkeyButton().Content(winrt::box_value(formatOrNone(g_Settings.hotkey)));
+        CaptureDarkHotkeyButton().Content(winrt::box_value(formatOrNone(g_Settings.darkHotkey)));
+        CaptureLightHotkeyButton().Content(winrt::box_value(formatOrNone(g_Settings.lightHotkey)));
+    }
+
+    void SettingsWindow::StartCapture(int target)
     {
         StopCapture(false);
         m_isCapturing = true;
+        m_captureTarget = target;
         s_currentCaptureInstance = this;
         s_captureMods = 0;
 
@@ -2324,8 +2392,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         s_captureMods = 0;
         m_isCapturing = false;
 
-        auto parsed = HotkeyManager::ParseAhkHotkey(g_Settings.hotkey);
-        CaptureHotkeyButton().Content(winrt::box_value(HotkeyManager::FormatPreview(parsed)));
+        UpdateHotkeyButtonPreviews();
     }
 
     void SettingsWindow::HandleCapturedKey(UINT vkCode, UINT mods)
@@ -2338,12 +2405,15 @@ namespace winrt::ThemeSwitcherApp::implementation
             return;
         }
 
-        g_Settings.hotkey = HotkeyManager::FormatAhkHotkey(vkCode, mods);
+        std::wstring formatted = HotkeyManager::FormatAhkHotkey(vkCode, mods);
+        if (m_captureTarget == 1) g_Settings.darkHotkey = formatted;
+        else if (m_captureTarget == 2) g_Settings.lightHotkey = formatted;
+        else g_Settings.hotkey = formatted;
         g_Settings.Save();
 
         StopCapture(true);
 
-        if (g_Settings.hotkeyEnabled)
+        if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled)
         {
             HotkeyManager::Register();
         }

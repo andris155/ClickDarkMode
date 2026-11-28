@@ -633,7 +633,7 @@
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Glyph="&#xE765;" FontSize="16" Width="20" Height="20" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock x:Name="HotkeyEnableTitleText" Text="Enable Global Shortcut" FontSize="14" FontWeight="Normal"/>
+                                        <TextBlock x:Name="HotkeyEnableTitleText" Text="Enable Shortcut" FontSize="14" FontWeight="Normal"/>
                                         <TextBlock x:Name="HotkeyEnableDescText" Text="Press a keyboard shortcut combination anytime to toggle theme immediately" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -662,7 +662,7 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Hotkey OSD Toggle Card (Hidden when hotkey disabled) -->
+                            <!-- Hotkey OSD Toggle Card (Hidden when toggle shortcut disabled) -->
                             <Border x:Name="HotkeyOsdCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">
@@ -684,7 +684,89 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Reset Hotkeys Card (Hidden when hotkey disabled) -->
+                            <!-- Force Dark / Light Shortcuts Toggle Card -->
+                            <Border x:Name="ForceHotkeysCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE765;" FontSize="16" Width="20" Height="20" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="ForceHotkeysTitleText" Text="Force Dark / Light Shortcuts" FontSize="14" FontWeight="Normal"/>
+                                        <TextBlock x:Name="ForceHotkeysDescText" Text="Enable separate shortcuts to switch directly to Dark or Light mode" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ForceHotkeysStatusText" Text="Off" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                        <ToggleSwitch x:Name="ForceHotkeysToggle" MinWidth="0" OnContent="" OffContent="" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Force Dark Mode Shortcut Card (Hidden when force hotkeys disabled) -->
+                            <Border x:Name="DarkHotkeyCombinationCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE708;" FontSize="16" Width="20" Height="20" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="DarkHotkeyCombinationTitleText" Text="Force Dark Mode Shortcut" FontSize="14" FontWeight="Normal"/>
+                                        <TextBlock x:Name="DarkHotkeyCombinationDescText" Text="Shortcut to switch directly to Dark Mode" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Button x:Name="CaptureDarkHotkeyButton" Grid.Column="2" Content="Ctrl + Alt + D" MinWidth="140" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- Force Light Mode Shortcut Card (Hidden when force hotkeys disabled) -->
+                            <Border x:Name="LightHotkeyCombinationCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE706;" FontSize="16" Width="20" Height="20" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="LightHotkeyCombinationTitleText" Text="Force Light Mode Shortcut" FontSize="14" FontWeight="Normal"/>
+                                        <TextBlock x:Name="LightHotkeyCombinationDescText" Text="Shortcut to switch directly to Light Mode" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Button x:Name="CaptureLightHotkeyButton" Grid.Column="2" Content="Ctrl + Alt + L" MinWidth="140" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- Force Hotkey OSD Toggle Card (Hidden when force hotkeys disabled) -->
+                            <Border x:Name="ForceHotkeyOsdCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE7F4;" FontSize="16" Width="20" Height="20" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="ForceHotkeyOsdTitleText" Text="Show On-Screen Display (OSD)" FontSize="14" FontWeight="Normal"/>
+                                        <TextBlock x:Name="ForceHotkeyOsdDescText" Text="Display a floating notification banner when switching with Force Dark / Light shortcuts" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ForceHotkeyOsdStatusText" Text="On" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                        <ToggleSwitch x:Name="ForceHotkeyOsdToggle" MinWidth="0" OnContent="" OffContent="" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Reset Hotkeys Card (Hidden when all shortcuts disabled) -->
                             <Border x:Name="ResetHotkeysCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">

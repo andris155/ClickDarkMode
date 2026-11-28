@@ -23,10 +23,11 @@ namespace winrt::ThemeSwitcherApp::implementation
         void UpdateDarkIconVisibility();
         void UpdateHotkeyVisibility();
 
-        void StartCapture();
+        void StartCapture(int target = 0);
         void StopCapture(bool saveKey);
         void HandleCapturedKey(UINT vkCode, UINT mods);
         void UpdateCaptureHint(UINT mods);
+        void UpdateHotkeyButtonPreviews();
         void SetExiting(bool exiting) { m_isAppExiting = exiting; }
         bool IsClosing() const { return m_isClosing; }
         void SetClosing(bool closing) { m_isClosing = closing; }
@@ -62,6 +63,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         HICON m_hIconSmall{ nullptr };
 
         bool m_isCapturing{ false };
+        int m_captureTarget{ 0 }; // 0 = Toggle, 1 = Force Dark, 2 = Force Light
         bool m_isUpdatingUI{ false };
         bool m_isAppExiting{ false };
         bool m_isClosing{ false };
