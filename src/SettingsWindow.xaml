@@ -967,7 +967,7 @@
                                                 <TextBlock x:Name="DetectLocationDescText" Text="Detect current geographic coordinates using Windows Location" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                                                 <TextBlock x:Name="DetectedCoordsText" Text="Detecting..." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,3,0,0"/>
                                             </StackPanel>
-                                            <Button x:Name="DetectLocationButton" Grid.Column="2" VerticalAlignment="Center">
+                                            <Button x:Name="DetectLocationButton" Grid.Column="2" VerticalAlignment="Center" AllowFocusWhenDisabled="True">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <FontIcon Glyph="&#xE81D;" FontSize="13"/>
                                                     <TextBlock x:Name="DetectLocationBtnText" Text="Detect"/>

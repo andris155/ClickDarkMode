@@ -20,7 +20,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         void UpdateThemeStatus();
         void UpdateIconPreviews();
         void UpdateIconVisibility();
-        void UpdateDarkIconVisibility();
         void UpdateHotkeyVisibility();
 
         void StartCapture(int target = 0);
@@ -52,7 +51,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void EnsureScheduleTabLoaded();
         void EnsureAboutTabLoaded();
 
-        std::wstring FormatIconLabel(const std::wstring& path, int number);
+        void SyncTargetSelection();
 
         static LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam);
         static LRESULT CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);

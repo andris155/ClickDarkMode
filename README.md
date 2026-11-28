@@ -62,32 +62,33 @@ Built with **C++20 / C++/WinRT** and **WinUI 3** (Windows App SDK), it features 
 - Modern Windows 11 Mica backdrop (`transparencyEnabled`) with automatic dark/light mode adaptation and solid color fallbacks.
 - Custom draggable title bar with embedded application icon, title, and interactive instant search box (`SettingsSearchBox`).
 - Left-side Fluent `NavigationView` organized into 5 intuitive pages:
-  - **General:** Language selection, Application Color Mode (Follow Windows, Dark, Light), Tray Menu Mode, Mica transparency toggle, Mode Switch Target (Both, Apps Only, Windows Only), double-click cooldown delay, OSD banner hide time (Slider + NumberBox, default 2000 ms), Start with Windows toggle (with smart Program Files detection), and factory reset.
-  - **Tray Icon:** Tray Icon Mode ComboBox (Follow Windows [System] by default, Custom, Disabled [Use Program Icon]), Separate Light & Dark icon mode toggle (supported in both Follow Windows and Custom modes), Show OSD banner on tray click (disabled by default), Custom Light icon picker & preset ComboBox (Sun [Default], Sun White, Sun Dark, Star, Monitor), Custom Dark icon picker & preset ComboBox (Moon [Default], Moon White, Moon Dark, Monitor Dark).
-  - **Shortcuts:** Global keyboard shortcut toggle, interactive key combination capture button, Show OSD banner on hotkey toggle, and quick preset buttons (`Ctrl + Alt + T`, `Win + Shift + D`, `Win + Alt + T`, `Ctrl + Shift + T`).
+  - **General:** Language selection, Application Color Mode (Follow Windows, Dark, Light), Tray Menu Mode, Mica transparency toggle, Mode Switch Target (Both, Apps Only, Windows Only), double-click cooldown delay, OSD settings (auto-hide duration, theme, slide animation toggle, Do Not Disturb suppression), power rules (Dark mode on battery / energy saver), Start with Windows toggle (disabled by default, available when installed in Program Files), and factory reset.
+  - **Tray Icon:** Tray Icon Mode ComboBox (Follow Windows [System] by default, Custom, Disabled [Use Program Icon]), Separate Light & Dark icon mode toggle, Show OSD banner on tray click (enabled by default), and unified Custom Icon cards with `Browse...` (`.ico`/`.dll`/`.exe`) and colored preset ComboBoxes (Sun variants including Black, Red, Orange, Green, Teal, Blue, Purple, Pink, Gray, Star, Monitor; Moon variants including Yellow, Red, Orange, Green, Teal, Purple, Pink, Gray, Monitor Dark).
+  - **Shortcuts:** Independent **Enable Shortcut** (Toggle, default `Ctrl + Alt + T`) and **Force Dark / Light Shortcuts** (`Ctrl + Alt + D` / `Ctrl + Alt + L`) toggles, interactive key combination capture buttons, separate **Show On-Screen Display (OSD)** toggles for Toggle vs. Force shortcuts, conflict detection, and **Reset Hotkeys**.
   - **Schedule:** Automated dark/light mode transitions with 3 modes:
     - *Disabled (Manual only)*
     - *Custom Time Schedule:* Independent 24-hour TimePickers for Light Mode Start Time and Dark Mode Start Time.
-    - *Sunrise / Sunset Sync:* Calculates local solar sunrise and sunset times based on coordinates with 100% offline NOAA astronomical zenith mathematics. Includes one-click Auto-Detect via Windows Location API, global city preset ComboBox (30 major world cities), and live today's solar preview.
+    - *Sunrise / Sunset Sync:* Calculates local solar sunrise and sunset times based on coordinates with 100% offline NOAA astronomical zenith mathematics. Includes one-click Auto-Detect via Windows Location API, global city preset ComboBox (30 major world cities), sunrise/sunset minute offsets, and live today's solar preview.
     - *Show OSD On Scheduled Switch:* Automatically hidden when scheduling is disabled.
   - **About:** Version info, application description, technology stack details, and license.
 
 ### 2. Modern On-Screen Display (OSD)
-- Displays a sleek, non-intrusive floating Fluent banner overlay confirming mode transitions (Dark/Light).
-- Indication reflects the new mode and includes a matching icon.
-- Configurable auto-hide timeout (500 ms to 5000 ms, default 2000 ms).
-- Independent visibility toggles for Tray Click, Global Hotkey, and Scheduled switches.
+- Displays a sleek, non-intrusive floating Fluent banner on the Windows main display confirming mode transitions (Dark/Light) and target scope.
+- Configurable auto-hide timeout (500 ms to 5000 ms, default 2000 ms), theme (`Follow the theme`, `Dark`, `Light`), slide animation toggle (enabled by default), and Do Not Disturb suppression.
+- Independent visibility toggles for Tray Click, Toggle Shortcut, Force Dark/Light Shortcuts, and Scheduled switches.
 
 ### 3. Native WinUI 3 Tray Menu
 - Uses a borderless 1×1 topmost anchor window to display a native WinUI 3 `MenuFlyout` positioned above the taskbar icon.
 - Left-click directly toggles between Dark and Light mode (guarded by an accidental double-click cooldown).
 - Right-click opens the menu:
-  - **Toggle Mode** (🖌️)
+  - **Toggle Mode** (shows `(Mixed)` when Apps and Windows are out of sync)
+  - **Mode** submenu (**Dark Mode** / **Light Mode** with active mode checkmark)
+  - **Target** submenu (**Apps & Windows** / **Apps Only** / **Windows Only**)
   - Separator
-  - **Settings...** (⚙️)
+  - **Settings...**
   - Separator
-  - **ClickDarkMode v1.0.4** (ℹ️)
-  - **Exit** (❌)
+  - **ClickDarkMode v1.0.4**
+  - **Exit**
 
 ### 4. Multi-Architecture Support (x64 & ARM64)
 - Native 64-bit Intel/AMD (`x64`) build.

@@ -502,30 +502,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
     }
 
-    std::wstring SettingsWindow::FormatIconLabel(const std::wstring& path, int number)
-    {
-        std::wstring pLower = path;
-        std::transform(pLower.begin(), pLower.end(), pLower.begin(), ::towlower);
-        size_t slash = pLower.find_last_of(L"\\/");
-        std::wstring fname = (slash != std::wstring::npos) ? pLower.substr(slash + 1) : pLower;
-        std::wstring bundledTag = g_Loc.Get(L"Icon_BundledTag", L"(Bundled)");
-
-        if (fname == L"sun.ico") return L"sun.ico " + bundledTag;
-        if (fname == L"sun-white.ico" || fname == L"sun-icon-white.ico") return L"sun-white.ico " + bundledTag;
-        if (fname == L"sun-dark.ico" || fname == L"sun-icon-black.ico" || fname == L"sun-black.ico") return L"sun-dark.ico " + bundledTag;
-        if (fname == L"moon.ico") return L"moon.ico " + bundledTag;
-        if (fname == L"moon-white.ico" || fname == L"moon-icon-white.ico") return L"moon-white.ico " + bundledTag;
-        if (fname == L"moon-dark.ico" || fname == L"moon-icon-black.ico" || fname == L"moon-black.ico") return L"moon-dark.ico " + bundledTag;
-        if (fname == L"program.ico") return L"program.ico " + bundledTag;
-
-        // If path is a system DLL, show clean basename
-        if (slash != std::wstring::npos)
-        {
-            return path.substr(slash + 1) + L", " + std::to_wstring(number);
-        }
-        return path + L", " + std::to_wstring(number);
-    }
-
     void SettingsWindow::UpdateIconPreviews()
     {
         // Light icon preview
@@ -574,11 +550,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         auto darkVis = (isCustom && g_Settings.dualIcons) ? Visibility::Visible : Visibility::Collapsed;
         DarkIconSectionTitle().Visibility(darkVis);
         DarkIconCard().Visibility(darkVis);
-    }
-
-    void SettingsWindow::UpdateDarkIconVisibility()
-    {
-        UpdateIconVisibility();
     }
 
     void SettingsWindow::UpdateHotkeyVisibility()
@@ -1211,7 +1182,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.dualIcons = DualIconsToggle().IsOn();
             DualIconsStatusText().Text(g_Loc.Get(g_Settings.dualIcons ? L"Common_On" : L"Common_Off", g_Settings.dualIcons ? L"On" : L"Off").c_str());
-            UpdateDarkIconVisibility();
+            UpdateIconVisibility();
             g_Settings.Save();
             TrayIcon::SyncUI();
         });
@@ -1828,8 +1799,32 @@ namespace winrt::ThemeSwitcherApp::implementation
         UpdateThemeStatus();
     }
 
+    void SettingsWindow::SyncTargetSelection()
+    {
+        bool prev = m_isUpdatingUI;
+        m_isUpdatingUI = true;
+        for (uint32_t i = 0; i < TargetComboBox().Items().Size(); ++i)
+        {
+            auto item = TargetComboBox().Items().GetAt(i).try_as<ComboBoxItem>();
+            if (item)
+            {
+                auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"");
+                if (_wcsicmp(tag.c_str(), g_Settings.target.c_str()) == 0)
+                {
+                    if (TargetComboBox().SelectedIndex() != static_cast<int>(i))
+                    {
+                        TargetComboBox().SelectedIndex(i);
+                    }
+                    break;
+                }
+            }
+        }
+        m_isUpdatingUI = prev;
+    }
+
     void SettingsWindow::UpdateThemeStatus()
     {
+        SyncTargetSelection();
         int state = ThemeManager::GetState();
         std::wstring lightStr = g_Loc.Get(L"Theme_Light", L"Light");
         std::wstring darkStr = g_Loc.Get(L"Theme_Dark", L"Dark");
@@ -1879,19 +1874,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         TransparencyStatusText().Text(g_Loc.Get(g_Settings.transparencyEnabled ? L"Common_On" : L"Common_Off", g_Settings.transparencyEnabled ? L"On" : L"Off").c_str());
 
         // Target Theme
-        for (uint32_t i = 0; i < TargetComboBox().Items().Size(); ++i)
-        {
-            auto item = TargetComboBox().Items().GetAt(i).try_as<ComboBoxItem>();
-            if (item)
-            {
-                auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"");
-                if (_wcsicmp(tag.c_str(), g_Settings.target.c_str()) == 0)
-                {
-                    TargetComboBox().SelectedIndex(i);
-                    break;
-                }
-            }
-        }
+        SyncTargetSelection();
 
         // Cooldown
         CooldownSlider().Value(g_Settings.toggleDelayMs);
