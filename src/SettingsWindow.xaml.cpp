@@ -1143,7 +1143,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.hotkeyEnabled = false;
             g_Settings.hotkey = L"^!t";
             g_Settings.osdHotkeyEnabled = true;
-            g_Settings.osdIconClickEnabled = false;
+            g_Settings.osdIconClickEnabled = true;
             g_Settings.osdTimeoutMs = 2000;
             g_Settings.osdTheme = 0;
             g_Settings.osdSuppressOnDnd = false;
