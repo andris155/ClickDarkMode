@@ -130,7 +130,7 @@
   "About_HeaderSubtitle": "Lightweight, modern Windows 11 theme switching utility",
   "About_AppType": "Native WinUI 3 Desktop Application",
   "About_DescTitle": "Description",
-  "About_DescContent": "A modern, lightweight Windows 11 utility for instant switching between Light and Dark themes for applications and system surfaces. Supports custom tray icons, accidental-click cooldown, global keyboard shortcuts, and ultra-low background memory footprint.",
+  "About_DescContent": "A modern, lightweight Windows 11 utility for instant switching between Light and Dark themes for applications and system surfaces. Supports custom tray icons, accidental-click cooldown, and global keyboard shortcuts.",
   "About_LicenseTitle": "License",
   "About_LicenseContent": "Free and Open Source under the MIT License.",
 

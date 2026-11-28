@@ -1792,7 +1792,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 #endif
         AboutAppTypeText().Text(g_Loc.Get(L"About_AppType", L"Native WinUI 3 Desktop Application"));
         AboutDescTitleText().Text(g_Loc.Get(L"About_DescTitle", L"Description"));
-        AboutDescContentText().Text(g_Loc.Get(L"About_DescContent", L"A modern, lightweight Windows 11 utility for instant switching between Light and Dark themes for applications and system surfaces. Supports custom tray icons, accidental-click cooldown, global keyboard shortcuts, and ultra-low background memory footprint."));
+        AboutDescContentText().Text(g_Loc.Get(L"About_DescContent", L"A modern, lightweight Windows 11 utility for instant switching between Light and Dark themes for applications and system surfaces. Supports custom tray icons, accidental-click cooldown, and global keyboard shortcuts."));
         AboutLicenseTitleText().Text(g_Loc.Get(L"About_LicenseTitle", L"License"));
         AboutLicenseContentText().Text(g_Loc.Get(L"About_LicenseContent", L"Free and Open Source under the MIT License."));
 

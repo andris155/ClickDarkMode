@@ -189,7 +189,7 @@ void LocalizationManager::LoadBuiltInDefaults() {
         { L"About_HeaderSubtitle", L"Lightweight, modern Windows 11 theme switching utility" },
         { L"About_AppType", L"Native WinUI 3 / Windows App SDK 2.6 Desktop Application" },
         { L"About_DescTitle", L"Description" },
-        { L"About_DescContent", L"A modern, lightweight Windows 11 utility for instant switching between Light and Dark themes for applications and system surfaces. Supports custom tray icons, accidental-click cooldown, global keyboard shortcuts, and ultra-low background memory footprint." },
+        { L"About_DescContent", L"A modern, lightweight Windows 11 utility for instant switching between Light and Dark themes for applications and system surfaces. Supports custom tray icons, accidental-click cooldown, and global keyboard shortcuts." },
         { L"About_LicenseTitle", L"License" },
         { L"About_LicenseContent", L"Free and Open Source under the MIT License." },
 
