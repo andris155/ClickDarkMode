@@ -43,8 +43,11 @@ static std::atomic<bool> s_ipcRunning{ false };
 static std::thread s_ipcThread;
 static HPOWERNOTIFY s_hPowerAcDc = NULL;
 static HPOWERNOTIFY s_hPowerSaving = NULL;
+static HPOWERNOTIFY s_hConsoleDisplay = NULL;
+static bool s_displayWasOff = false;
 static constexpr GUID kGuidAcDcPowerSource = { 0x5d3e9a59, 0xe9d5, 0x4b00, { 0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48 } };
 static constexpr GUID kGuidPowerSavingStatus = { 0xe00958c0, 0xc213, 0x4ace, { 0xac, 0x77, 0xfe, 0xcc, 0xed, 0x2e, 0xee, 0xa5 } };
+static constexpr GUID kGuidConsoleDisplayState = { 0x6fe69556, 0x704a, 0x47a0, { 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47 } };
 
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -125,6 +128,18 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                     {
                         // PoDc (1) = Battery power, PoAc (0) = AC power
                         ScheduleManager::OnAcDcBroadcast(val == 1);
+                    }
+                    else if (IsEqualGUID(pbs->PowerSetting, kGuidConsoleDisplayState))
+                    {
+                        if (val == 0)
+                        {
+                            s_displayWasOff = true;
+                        }
+                        else if (val == 1 && s_displayWasOff)
+                        {
+                            s_displayWasOff = false;
+                            ScheduleManager::OnPowerResume();
+                        }
                     }
                 }
             }
@@ -311,6 +326,11 @@ void ExitApp()
         UnregisterPowerSettingNotification(s_hPowerSaving);
         s_hPowerSaving = NULL;
     }
+    if (s_hConsoleDisplay)
+    {
+        UnregisterPowerSettingNotification(s_hConsoleDisplay);
+        s_hConsoleDisplay = NULL;
+    }
     if (g_hMainWnd)
     {
         HWND h = g_hMainWnd;
@@ -380,6 +400,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 ScheduleManager::Init(g_hMainWnd);
                 s_hPowerAcDc = RegisterPowerSettingNotification(g_hMainWnd, &kGuidAcDcPowerSource, DEVICE_NOTIFY_WINDOW_HANDLE);
                 s_hPowerSaving = RegisterPowerSettingNotification(g_hMainWnd, &kGuidPowerSavingStatus, DEVICE_NOTIFY_WINDOW_HANDLE);
+                s_hConsoleDisplay = RegisterPowerSettingNotification(g_hMainWnd, &kGuidConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
             }
 
             // Setup IPC named events and dedicated termination event
