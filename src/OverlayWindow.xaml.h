@@ -16,7 +16,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         void Show(int themeState, const std::wstring& target);
         bool UpdateContent(int themeState, const std::wstring& target);
         bool UpdateTheme(bool isDark);
-        void ResetGraphics();
         void RefreshOnDisplayChange();
         void PositionWindow();
         void PreArm(int nextExpectedState, const std::wstring& target);

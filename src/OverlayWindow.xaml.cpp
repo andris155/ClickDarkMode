@@ -303,19 +303,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         return true;
     }
 
-    void OverlayWindow::ResetGraphics()
-    {
-        if (m_isVisible) return; // Do NOT reset or flash backdrop while OSD is visible on screen!
-        m_lastTheme = -1;
-        m_lastTransparency = -1;
-        m_contentState = -1;
-        bool isDark = DetermineOsdIsDark(m_displayedState);
-        DetachBackdrop();
-        SetupBackdrop(isDark);
-        UpdateTheme(isDark);
-        RefreshOnDisplayChange();
-    }
-
     void OverlayWindow::RefreshOnDisplayChange()
     {
         if (m_isVisible || !m_hwnd) return;

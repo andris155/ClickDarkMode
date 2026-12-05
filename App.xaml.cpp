@@ -84,8 +84,17 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         case WM_DISPLAYCHANGE:
         {
-            // Debounce graphics reset on display change
-            SetTimer(hwnd, IDT_GPU_RESET_COOLDOWN, 1000, NULL);
+            // GPU driver update / mode switch occurred: debounce full graphics recreation
+            s_pendingFullGpuReset = true;
+            SetTimer(hwnd, IDT_GPU_RESET_COOLDOWN, 1500, NULL);
+            return 0;
+        }
+
+        case WM_DWMCOMPOSITIONCHANGED:
+        {
+            // DWM restarted (e.g. GPU driver update or TDR): recreate WinUI 3 / DComp surfaces
+            s_pendingFullGpuReset = true;
+            SetTimer(hwnd, IDT_GPU_RESET_COOLDOWN, 1500, NULL);
             return 0;
         }
 

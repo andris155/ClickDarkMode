@@ -89,11 +89,8 @@ void OverlayWindow::Destroy()
 
 void OverlayWindow::ResetGraphicsResources()
 {
-    if (s_overlayWindow)
-    {
-        auto p = winrt::get_self<winrt::ThemeSwitcherApp::implementation::OverlayWindow>(s_overlayWindow);
-        if (p) p->ResetGraphics();
-    }
+    Destroy();
+    Create();
 }
 
 void OverlayWindow::RefreshOnDisplayChange()
