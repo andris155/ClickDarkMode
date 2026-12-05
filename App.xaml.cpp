@@ -198,18 +198,19 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         case WM_COMMAND:
         {
             WORD id = LOWORD(wParam);
+            bool noOsd = (lParam == 1);
             switch (id)
             {
             case IDM_TRAY_TOGGLE:
-                ThemeManager::Toggle();
+                ThemeManager::Toggle(false, noOsd);
                 break;
             case IDM_TRAY_DARK:
                 ScheduleManager::ClearPowerDarkOverride();
-                ThemeManager::SetState(0, g_Settings.osdHotkeyEnabled);
+                ThemeManager::SetState(0, !noOsd && g_Settings.osdHotkeyEnabled);
                 break;
             case IDM_TRAY_LIGHT:
                 ScheduleManager::ClearPowerDarkOverride();
-                ThemeManager::SetState(1, g_Settings.osdHotkeyEnabled);
+                ThemeManager::SetState(1, !noOsd && g_Settings.osdHotkeyEnabled);
                 break;
             case IDM_TRAY_SETTINGS:
                 ShowSettingsWindow();
@@ -462,6 +463,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             bool darkImmediate = (cmdLine && (wcsstr(cmdLine, L"--dark") || wcsstr(cmdLine, L"-d")));
             bool lightImmediate = (cmdLine && (wcsstr(cmdLine, L"--light") || wcsstr(cmdLine, L"-l")));
             bool toggleImmediate = (cmdLine && (wcsstr(cmdLine, L"--toggle") || wcsstr(cmdLine, L"-t")));
+            bool noOsd = ThemeManager::HasNoOsdSwitch(cmdLine);
 
             if (openSettings)
             {
@@ -469,15 +471,15 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
             else if (darkImmediate)
             {
-                ThemeManager::SetState(0, g_Settings.osdIconClickEnabled);
+                ThemeManager::SetState(0, !noOsd && g_Settings.osdIconClickEnabled);
             }
             else if (lightImmediate)
             {
-                ThemeManager::SetState(1, g_Settings.osdIconClickEnabled);
+                ThemeManager::SetState(1, !noOsd && g_Settings.osdIconClickEnabled);
             }
             else if (toggleImmediate)
             {
-                ThemeManager::Toggle();
+                ThemeManager::Toggle(false, noOsd);
             }
         }
         catch (...)

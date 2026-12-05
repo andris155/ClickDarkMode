@@ -26,6 +26,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
             L"  --dark, -d\t\tSwitch to Dark Mode\n"
             L"  --light, -l\t\tSwitch to Light Mode\n"
             L"  --toggle, -t\tToggle between Dark and Light Mode\n"
+            L"  --no-osd\t\tSuppress OSD banner for CLI action\n"
             L"  --status\t\tShow current theme and schedule status\n"
             L"  --settings, -s\tOpen Settings window\n"
             L"  --exit, -e\t\tExit running instance\n"
@@ -134,12 +135,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
 
         if (targetEvent)
         {
-            HANDLE hEvt = OpenEventW(EVENT_MODIFY_STATE, FALSE, targetEvent);
-            if (hEvt)
-            {
-                SetEvent(hEvt);
-                CloseHandle(hEvt);
-            }
+            LPARAM lParam = ThemeManager::HasNoOsdSwitch(pCmdLine) ? 1 : 0;
 
             HWND hExisting = FindWindowW(L"ClickDarkMode_MessageWndClass", L"ClickDarkMode_HiddenMsgWindow");
             if (!hExisting)
@@ -154,19 +150,28 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
                 }
                 else if (targetEvent == EVENT_NAME_DARK)
                 {
-                    PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), 0);
+                    PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), lParam);
                 }
                 else if (targetEvent == EVENT_NAME_LIGHT)
                 {
-                    PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), 0);
+                    PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), lParam);
                 }
                 else if (targetEvent == EVENT_NAME_TOGGLE)
                 {
-                    PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), 0);
+                    PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), lParam);
                 }
                 else if (targetEvent == EVENT_NAME_SHOW_SETTINGS)
                 {
                     PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_SETTINGS, 0), 0);
+                }
+            }
+            else
+            {
+                HANDLE hEvt = OpenEventW(EVENT_MODIFY_STATE, FALSE, targetEvent);
+                if (hEvt)
+                {
+                    SetEvent(hEvt);
+                    CloseHandle(hEvt);
                 }
             }
         }

@@ -9,8 +9,9 @@ namespace ThemeManager {
     bool WriteRegKey(const wchar_t* valueName, DWORD value);
     int GetState(); // -1 = Mixed, 0 = Dark, 1 = Light
     int GetNextToggleState();
-    void Toggle(bool fromHotkey = false);
+    void Toggle(bool fromHotkey = false, bool forceNoOsd = false);
     void SetState(int targetState, bool showOsd = false);
+    bool HasNoOsdSwitch(const wchar_t* cmdLine);
     void OnSettingChange(LPARAM lParam);
     std::wstring GetTooltipText();
 }

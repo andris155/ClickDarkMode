@@ -161,7 +161,7 @@ void SetState(int targetState, bool showOsd) {
     }
 }
 
-void Toggle(bool fromHotkey) {
+void Toggle(bool fromHotkey, bool forceNoOsd) {
     ULONGLONG now = GetTickCount64();
     if (s_isBusy || (s_lastToggleTick > 0 && (now - s_lastToggleTick) < (ULONGLONG)g_Settings.toggleDelayMs)) {
         return;
@@ -169,8 +169,31 @@ void Toggle(bool fromHotkey) {
 
     ScheduleManager::ClearPowerDarkOverride();
     int nextState = GetNextToggleState();
-    bool showOsd = fromHotkey ? g_Settings.osdHotkeyEnabled : g_Settings.osdIconClickEnabled;
+    bool showOsd = !forceNoOsd && (fromHotkey ? g_Settings.osdHotkeyEnabled : g_Settings.osdIconClickEnabled);
     SetState(nextState, showOsd);
+}
+
+bool HasNoOsdSwitch(const wchar_t* cmdLine) {
+    if (!cmdLine) return false;
+    const wchar_t* p = cmdLine;
+    while (*p) {
+        while (*p == L' ' || *p == L'\t') ++p;
+        if (!*p) break;
+        const wchar_t* start = p;
+        if (*p == L'"') {
+            ++p;
+            while (*p && *p != L'"') ++p;
+            if (*p == L'"') ++p;
+        } else {
+            while (*p && *p != L' ' && *p != L'\t') ++p;
+        }
+        size_t len = (size_t)(p - start);
+        if ((len == 8 && _wcsnicmp(start, L"--no-osd", 8) == 0) ||
+            (len == 7 && (_wcsnicmp(start, L"-no-osd", 7) == 0 || _wcsnicmp(start, L"/no-osd", 7) == 0))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void OnSettingChange(LPARAM lParam) {
