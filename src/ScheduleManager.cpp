@@ -15,6 +15,7 @@ namespace ScheduleManager {
 static HWND s_hWnd = NULL;
 static const UINT_PTR IDT_SCHEDULE_TICK = 1005;
 static int s_lastEvaluatedState = -1;
+static int s_manualOverrideDesiredState = -1;
 static bool s_lastOnBattery = false;
 static bool s_lastEnergySaver = false;
 static bool s_powerInitialized = false;
@@ -198,7 +199,16 @@ void Tick() {
     int desired = GetDesiredThemeState();
     if (desired == -1) {
         s_lastEvaluatedState = -1;
+        s_manualOverrideDesiredState = -1;
         return;
+    }
+
+    if (s_manualOverrideDesiredState != -1) {
+        if (desired == s_manualOverrideDesiredState) {
+            s_lastEvaluatedState = desired;
+            return;
+        }
+        s_manualOverrideDesiredState = -1;
     }
 
     if (s_lastEvaluatedState != desired) {
@@ -210,7 +220,10 @@ void Tick() {
     }
 }
 
-void Refresh() {
+void Refresh(bool clearManualOverride) {
+    if (clearManualOverride) {
+        s_manualOverrideDesiredState = -1;
+    }
     s_lastEvaluatedState = -1;
     Tick();
 }
@@ -277,6 +290,10 @@ void OnPowerResume() {
 
 void ClearPowerDarkOverride() {
     s_switchedToDarkByPower = false;
+    int desired = GetDesiredThemeState();
+    if (desired != -1) {
+        s_manualOverrideDesiredState = desired;
+    }
 }
 
 void OnPowerSavingBroadcast(bool enabled) {

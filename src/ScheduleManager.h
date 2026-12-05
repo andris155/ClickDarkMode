@@ -8,7 +8,7 @@ namespace ScheduleManager {
 void Init(HWND hWnd);
 void Uninit();
 void Tick();
-void Refresh();
+void Refresh(bool clearManualOverride = false);
 void CheckPowerRules(bool triggeredByToggleChange = false);
 void ClearPowerDarkOverride();
 void OnPowerResume();

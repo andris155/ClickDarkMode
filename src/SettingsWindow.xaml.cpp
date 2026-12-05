@@ -1148,7 +1148,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.Save();
             g_Loc.SetLanguage(g_Settings.language);
 
-            ScheduleManager::Refresh();
+            ScheduleManager::Refresh(true);
             UpdateLocalizedStrings();
             PopulateLanguageList();
             LoadSettingsToUI();
@@ -1381,7 +1381,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 try { g_Settings.scheduleMode = std::stoi(tag.c_str()); } catch (...) { g_Settings.scheduleMode = 0; }
                 g_Settings.Save();
                 UpdateScheduleVisibility();
-                ScheduleManager::Refresh();
+                ScheduleManager::Refresh(true);
             }
         });
 
@@ -1404,7 +1404,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.scheduleLightHour = static_cast<int>((totalSec / 3600) % 24);
             g_Settings.scheduleLightMinute = static_cast<int>((totalSec / 60) % 60);
             g_Settings.Save();
-            ScheduleManager::Refresh();
+            ScheduleManager::Refresh(true);
         });
 
         ScheduleDarkTimePicker().TimeChanged([this](auto&&, auto&& e)
@@ -1415,7 +1415,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.scheduleDarkHour = static_cast<int>((totalSec / 3600) % 24);
             g_Settings.scheduleDarkMinute = static_cast<int>((totalSec / 60) % 60);
             g_Settings.Save();
-            ScheduleManager::Refresh();
+            ScheduleManager::Refresh(true);
         });
 
         // Solar Coordinates NumberBoxes
@@ -1430,7 +1430,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 LocationPresetComboBox().SelectedIndex(-1);
                 UpdateDetectedLocationText();
                 UpdateSunPreview();
-                ScheduleManager::Refresh();
+                ScheduleManager::Refresh(true);
             }
         });
 
@@ -1445,7 +1445,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 LocationPresetComboBox().SelectedIndex(-1);
                 UpdateDetectedLocationText();
                 UpdateSunPreview();
-                ScheduleManager::Refresh();
+                ScheduleManager::Refresh(true);
             }
         });
 
@@ -1467,7 +1467,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 else
                 {
                     UpdateSunPreview();
-                    ScheduleManager::Refresh();
+                    ScheduleManager::Refresh(true);
                 }
             }
         });
@@ -1504,7 +1504,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
                 UpdateDetectedLocationText();
                 UpdateSunPreview();
-                ScheduleManager::Refresh();
+                ScheduleManager::Refresh(true);
             }
         });
 
@@ -1518,7 +1518,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 g_Settings.scheduleSunriseOffset = static_cast<int>(val);
                 g_Settings.Save();
                 UpdateSunPreview();
-                ScheduleManager::Refresh();
+                ScheduleManager::Refresh(true);
             }
         });
 
@@ -1532,7 +1532,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 g_Settings.scheduleSunsetOffset = static_cast<int>(val);
                 g_Settings.Save();
                 UpdateSunPreview();
-                ScheduleManager::Refresh();
+                ScheduleManager::Refresh(true);
             }
         });
     }
@@ -2065,7 +2065,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
                 UpdateDetectedLocationText();
                 UpdateSunPreview();
-                ScheduleManager::Refresh();
+                ScheduleManager::Refresh(true);
 
                 DetectLocationButton().IsEnabled(true);
                 DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));

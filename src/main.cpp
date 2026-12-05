@@ -1,5 +1,7 @@
 #include "pch.h"
 #include "App.xaml.h"
+#include "Settings.h"
+#include "ThemeManager.h"
 #include "resource.h"
 
 #pragma comment(lib, "dwmapi.lib")
@@ -24,10 +26,49 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
             L"  --dark, -d\t\tSwitch to Dark Mode\n"
             L"  --light, -l\t\tSwitch to Light Mode\n"
             L"  --toggle, -t\tToggle between Dark and Light Mode\n"
+            L"  --status\t\tShow current theme and schedule status\n"
             L"  --settings, -s\tOpen Settings window\n"
             L"  --exit, -e\t\tExit running instance\n"
             L"  --help, -h\t\tShow this help dialog",
             L"ClickDarkMode", MB_OK | MB_ICONINFORMATION);
+        return 0;
+    }
+
+    // Check for status switch
+    if (pCmdLine && wcsstr(pCmdLine, L"--status"))
+    {
+        g_Settings.Load();
+        int appsLight = ThemeManager::ReadRegKey(L"AppsUseLightTheme", 1);
+        int sysLight = ThemeManager::ReadRegKey(L"SystemUsesLightTheme", 1);
+        const wchar_t* schedName = (g_Settings.scheduleMode == 1) ? L"Custom Time"
+            : (g_Settings.scheduleMode == 2) ? L"Sunrise & Sunset" : L"Disabled";
+
+        wchar_t statusBuf[512];
+        swprintf_s(statusBuf,
+            L"Apps Theme:   %s\n"
+            L"System Theme: %s\n"
+            L"Target:       %s\n"
+            L"Schedule:     %s",
+            appsLight ? L"Light" : L"Dark",
+            sysLight ? L"Light" : L"Dark",
+            g_Settings.target.c_str(),
+            schedName);
+
+        if (AttachConsole(ATTACH_PARENT_PROCESS))
+        {
+            HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+            if (hOut && hOut != INVALID_HANDLE_VALUE)
+            {
+                std::wstring line = std::wstring(statusBuf) + L"\r\n";
+                DWORD written = 0;
+                WriteConsoleW(hOut, line.c_str(), static_cast<DWORD>(line.size()), &written, NULL);
+            }
+            FreeConsole();
+        }
+        else
+        {
+            MessageBoxW(NULL, statusBuf, L"ClickDarkMode Status", MB_OK | MB_ICONINFORMATION);
+        }
         return 0;
     }
 
