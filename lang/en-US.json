@@ -2,7 +2,8 @@
   "__language_code": "en-US",
   "__language_name": "English (United States)",
 
-  "App_Title": "ClickDarkMode settings",
+  "App_Title": "ClickDarkMode",
+  "Tip_ToggleNavigation": "Toggle navigation",
   "Lang_FollowWindows": "Follow Windows",
   "Search_Placeholder": "Search settings",
   "Search_NoResults": "No results found",

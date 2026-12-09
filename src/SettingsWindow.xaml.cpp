@@ -322,8 +322,8 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             if (m_appWindow)
             {
-                m_appWindow.Title(L"ClickDarkMode settings");
-                SetWindowTextW(m_hwnd, L"ClickDarkMode settings");
+                m_appWindow.Title(L"ClickDarkMode");
+                SetWindowTextW(m_hwnd, L"ClickDarkMode");
 
                 wchar_t exePath[MAX_PATH] = {};
                 GetModuleFileNameW(NULL, exePath, MAX_PATH);
@@ -416,9 +416,25 @@ namespace winrt::ThemeSwitcherApp::implementation
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
 
-        AppTitleBar().SizeChanged([this](auto&&, auto&&)
+        AppTitleBar().SizeChanged([this](auto&&, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& args)
         {
+            double w = args.NewSize().Width;
+            auto targetTitleVis = (w < 620.0)
+                ? winrt::Microsoft::UI::Xaml::Visibility::Collapsed
+                : winrt::Microsoft::UI::Xaml::Visibility::Visible;
+            if (AppTitleBarText().Visibility() != targetTitleVis)
+            {
+                AppTitleBarText().Visibility(targetTitleVis);
+            }
+            SettingsScrollViewer().Padding(w < 640.0
+                ? winrt::Microsoft::UI::Xaml::Thickness{ 12, 4, 12, 16 }
+                : winrt::Microsoft::UI::Xaml::Thickness{ 24, 4, 24, 16 });
             UpdateTitleBarDragRegions();
+        });
+
+        TitleBarNavToggleButton().Click([this](auto&&, auto&&)
+        {
+            NavView().IsPaneOpen(!NavView().IsPaneOpen());
         });
 
         SettingsSearchBox().SizeChanged([this](auto&&, auto&&)
@@ -448,29 +464,34 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (!xamlRoot) return;
 
             double scale = xamlRoot.RasterizationScale();
-            auto transform = searchBox.TransformToVisual(nullptr);
-            auto bounds = transform.TransformBounds(winrt::Windows::Foundation::Rect{
-                0.0f,
-                0.0f,
-                static_cast<float>(searchBox.ActualWidth()),
-                static_cast<float>(searchBox.ActualHeight())
-            });
-
-            if (bounds.Width <= 0.0f || bounds.Height <= 0.0f)
+            std::vector<winrt::Windows::Graphics::RectInt32> rects;
+            auto addPassthrough = [&](winrt::Microsoft::UI::Xaml::FrameworkElement const& elem)
             {
-                return;
-            }
-
-            winrt::Windows::Graphics::RectInt32 passthroughRect{
-                static_cast<int32_t>(std::round(bounds.X * scale)),
-                static_cast<int32_t>(std::round(bounds.Y * scale)),
-                static_cast<int32_t>(std::round(bounds.Width * scale)),
-                static_cast<int32_t>(std::round(bounds.Height * scale))
+                if (!elem || elem.Visibility() != winrt::Microsoft::UI::Xaml::Visibility::Visible) return;
+                auto transform = elem.TransformToVisual(nullptr);
+                auto bounds = transform.TransformBounds(winrt::Windows::Foundation::Rect{
+                    0.0f,
+                    0.0f,
+                    static_cast<float>(elem.ActualWidth()),
+                    static_cast<float>(elem.ActualHeight())
+                });
+                if (bounds.Width <= 0.0f || bounds.Height <= 0.0f) return;
+                rects.push_back(winrt::Windows::Graphics::RectInt32{
+                    static_cast<int32_t>(std::round(bounds.X * scale)),
+                    static_cast<int32_t>(std::round(bounds.Y * scale)),
+                    static_cast<int32_t>(std::round(bounds.Width * scale)),
+                    static_cast<int32_t>(std::round(bounds.Height * scale))
+                });
             };
+
+            addPassthrough(searchBox);
+            addPassthrough(TitleBarNavToggleButton());
+
+            if (rects.empty()) return;
 
             nonClientSource.SetRegionRects(
                 winrt::Microsoft::UI::Input::NonClientRegionKind::Passthrough,
-                { passthroughRect }
+                rects
             );
         }
         catch (...)
@@ -1595,9 +1616,12 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void SettingsWindow::UpdateLocalizedStrings()
     {
-        AppTitleBarText().Text(g_Loc.Get(L"App_Title", L"ClickDarkMode settings"));
-        m_appWindow.Title(g_Loc.Get(L"App_Title", L"ClickDarkMode settings"));
-        if (m_hwnd) SetWindowTextW(m_hwnd, g_Loc.Get(L"App_Title", L"ClickDarkMode settings").c_str());
+        AppTitleBarText().Text(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
+        m_appWindow.Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
+        if (m_hwnd) SetWindowTextW(m_hwnd, g_Loc.Get(L"App_Title", L"ClickDarkMode").c_str());
+        winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(
+            TitleBarNavToggleButton(),
+            winrt::box_value(g_Loc.Get(L"Tip_ToggleNavigation", L"Toggle navigation")));
         SettingsSearchBox().PlaceholderText(g_Loc.Get(L"Search_Placeholder", L"Search settings"));
 
         NavItemGeneral().Content(winrt::box_value(g_Loc.Get(L"Tab_General", L"General")));
@@ -2270,6 +2294,18 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             pThis->ApplyTheme();
             return 0; // Prevent WinUI 3 from resetting controls to Application.RequestedTheme
+        }
+        else if (uMsg == WM_GETMINMAXINFO)
+        {
+            auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
+            if (mmi)
+            {
+                UINT dpi = GetDpiForWindow(hWnd);
+                if (dpi == 0) dpi = 96;
+                mmi->ptMinTrackSize.x = MulDiv(500, dpi, 96);
+                mmi->ptMinTrackSize.y = MulDiv(400, dpi, 96);
+                return 0;
+            }
         }
         else if (uMsg == WM_NCDESTROY)
         {
