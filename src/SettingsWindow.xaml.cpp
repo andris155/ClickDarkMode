@@ -437,6 +437,12 @@ namespace winrt::ThemeSwitcherApp::implementation
             NavView().IsPaneOpen(!NavView().IsPaneOpen());
         });
 
+        SettingsSearchCtrlFAccelerator().Invoked([this](auto&&, winrt::Microsoft::UI::Xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+        {
+            SettingsSearchBox().Focus(winrt::Microsoft::UI::Xaml::FocusState::Keyboard);
+            args.Handled(true);
+        });
+
         SettingsSearchBox().SizeChanged([this](auto&&, auto&&)
         {
             UpdateTitleBarDragRegions();

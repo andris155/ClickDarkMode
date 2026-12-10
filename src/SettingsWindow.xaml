@@ -48,7 +48,11 @@
                             VerticalAlignment="Center"
                             Margin="0,0,12,0"
                             PlaceholderText="Search settings"
-                            QueryIcon="Find"/>
+                            QueryIcon="Find">
+                <AutoSuggestBox.KeyboardAccelerators>
+                    <KeyboardAccelerator x:Name="SettingsSearchCtrlFAccelerator" Key="F" Modifiers="Control"/>
+                </AutoSuggestBox.KeyboardAccelerators>
+            </AutoSuggestBox>
         </Grid>
 
         <!-- Modern Fluent Navigation with Submenus -->
