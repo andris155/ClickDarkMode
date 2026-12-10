@@ -12,10 +12,6 @@ struct SystemAccentColors {
     COLORREF baseColor = RGB(0, 120, 212);    // SystemAccentColor (#0078D4)
     COLORREF light2Color = RGB(76, 194, 255);  // SystemAccentColorLight2 (#4CC2FF, for dark theme)
     COLORREF dark1Color = RGB(0, 103, 192);   // SystemAccentColorDark1 (#0067C0, for light theme)
-
-    COLORREF GetForTheme(bool isLight) const {
-        return isLight ? dark1Color : light2Color;
-    }
 };
 
 class ThemeHelper {
@@ -66,12 +62,6 @@ public:
         if (appTheme == 1) return true;  // Force Dark
         if (appTheme == 2) return false; // Force Light
         return !IsWindowsAppLightTheme(); // 0 = Follow Windows App
-    }
-
-    static bool IsOverlayInDarkMode(int overlayTheme) {
-        if (overlayTheme == 1) return true;  // Force Dark
-        if (overlayTheme == 2) return false; // Force Light
-        return !IsWindowsSystemLightTheme(); // 0 = Follow Windows System
     }
 
     static bool IsTrayMenuInDarkMode(int trayMenuTheme) {

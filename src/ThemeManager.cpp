@@ -221,28 +221,45 @@ void OnSettingChange(LPARAM lParam) {
     }
 }
 
+static std::wstring FormatLoc1(std::wstring tmpl, const std::wstring& arg1) {
+    size_t pos = tmpl.find(L"%s");
+    if (pos != std::wstring::npos) {
+        tmpl.replace(pos, 2, arg1);
+    }
+    return tmpl;
+}
+
+static std::wstring FormatLoc2(std::wstring tmpl, const std::wstring& arg1, const std::wstring& arg2) {
+    size_t pos = tmpl.find(L"%s");
+    if (pos != std::wstring::npos) {
+        tmpl.replace(pos, 2, arg1);
+        pos = tmpl.find(L"%s", pos + arg1.size());
+        if (pos != std::wstring::npos) {
+            tmpl.replace(pos, 2, arg2);
+        }
+    }
+    return tmpl;
+}
+
 std::wstring GetTooltipText() {
     int state = GetState();
-    wchar_t buf[256];
 
     if (state == -1) {
         std::wstring lightStr = g_Loc.Get(L"Theme_Light", L"Light");
         std::wstring darkStr = g_Loc.Get(L"Theme_Dark", L"Dark");
         const std::wstring& appStr = (ReadRegKey(L"AppsUseLightTheme", 1) == 0) ? darkStr : lightStr;
         const std::wstring& sysStr = (ReadRegKey(L"SystemUsesLightTheme", 1) == 0) ? darkStr : lightStr;
-        swprintf_s(buf, g_Loc.Get(L"Tip_Mixed", L"Theme: Mixed (Apps %s, Win %s)").c_str(), appStr.c_str(), sysStr.c_str());
-        return buf;
+        return FormatLoc2(g_Loc.Get(L"Tip_Mixed", L"Theme: Mixed (Apps %s, Win %s)"), appStr, sysStr);
     }
 
     std::wstring modeStr = (state == 0) ? g_Loc.Get(L"Theme_Dark", L"Dark") : g_Loc.Get(L"Theme_Light", L"Light");
     if (g_Settings.target == L"System") {
-        swprintf_s(buf, g_Loc.Get(L"Tip_Windows", L"Windows Theme: %s").c_str(), modeStr.c_str());
+        return FormatLoc1(g_Loc.Get(L"Tip_Windows", L"Windows Theme: %s"), modeStr);
     } else if (g_Settings.target == L"Both") {
-        swprintf_s(buf, g_Loc.Get(L"Tip_Both", L"Theme: %s (All)").c_str(), modeStr.c_str());
+        return FormatLoc1(g_Loc.Get(L"Tip_Both", L"Theme: %s (All)"), modeStr);
     } else {
-        swprintf_s(buf, g_Loc.Get(L"Tip_App", L"App Theme: %s").c_str(), modeStr.c_str());
+        return FormatLoc1(g_Loc.Get(L"Tip_App", L"App Theme: %s"), modeStr);
     }
-    return buf;
 }
 
 } // namespace ThemeManager

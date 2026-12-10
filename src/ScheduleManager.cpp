@@ -14,6 +14,44 @@ namespace ScheduleManager {
 
 static HWND s_hWnd = NULL;
 static const UINT_PTR IDT_SCHEDULE_TICK = 1005;
+static bool s_scheduleTimerActive = false;
+
+struct SolarCache {
+    bool valid = false;
+    WORD year = 0;
+    WORD month = 0;
+    WORD day = 0;
+    double lat = 0.0;
+    double lon = 0.0;
+    SolarCalculator::SolarTimes times{};
+};
+static SolarCache s_solarCache;
+
+static void UpdateScheduleTimer() {
+    if (!s_hWnd) return;
+    bool needTimer = (g_Settings.scheduleMode != 0);
+    if (needTimer && !s_scheduleTimerActive) {
+        SetTimer(s_hWnd, IDT_SCHEDULE_TICK, 30000, NULL); // Check every 30 seconds
+        s_scheduleTimerActive = true;
+    } else if (!needTimer && s_scheduleTimerActive) {
+        KillTimer(s_hWnd, IDT_SCHEDULE_TICK);
+        s_scheduleTimerActive = false;
+    }
+}
+
+static SolarCalculator::SolarTimes GetCachedSolarTimes(double lat, double lon, const SYSTEMTIME& st) {
+    if (s_solarCache.valid &&
+        s_solarCache.year == st.wYear &&
+        s_solarCache.month == st.wMonth &&
+        s_solarCache.day == st.wDay &&
+        s_solarCache.lat == lat &&
+        s_solarCache.lon == lon) {
+        return s_solarCache.times;
+    }
+    SolarCalculator::SolarTimes times = SolarCalculator::Calculate(lat, lon, st);
+    s_solarCache = { true, st.wYear, st.wMonth, st.wDay, lat, lon, times };
+    return times;
+}
 static int s_lastEvaluatedState = -1;
 static int s_manualOverrideDesiredState = -1;
 static bool s_lastOnBattery = false;
@@ -71,9 +109,7 @@ static bool IsEnergySaverEnabled() {
 
 void Init(HWND hWnd) {
     s_hWnd = hWnd;
-    if (s_hWnd) {
-        SetTimer(s_hWnd, IDT_SCHEDULE_TICK, 30000, NULL); // Check every 30 seconds
-    }
+    UpdateScheduleTimer();
     PowerRegisterForEffectivePowerModeNotifications(
         EFFECTIVE_POWER_MODE_V2,
         EffectivePowerModeCallback,
@@ -105,7 +141,10 @@ void Uninit() {
         s_energySaverToken = {};
     }
     if (s_hWnd) {
-        KillTimer(s_hWnd, IDT_SCHEDULE_TICK);
+        if (s_scheduleTimerActive) {
+            KillTimer(s_hWnd, IDT_SCHEDULE_TICK);
+            s_scheduleTimerActive = false;
+        }
         s_hWnd = NULL;
     }
 }
@@ -114,7 +153,7 @@ TodaySunInfo GetTodaySunInfo(double lat, double lon) {
     TodaySunInfo info;
     SYSTEMTIME st;
     GetLocalTime(&st);
-    auto times = SolarCalculator::Calculate(lat, lon, st);
+    auto times = GetCachedSolarTimes(lat, lon, st);
     if (times.hasSunrise && times.hasSunset) {
         info.valid = true;
         info.riseHour = times.sunriseHour;
@@ -160,11 +199,11 @@ static int GetScheduleOnlyDesiredState() {
             // Inverted schedule
             return (nowM >= darkM && nowM < lightM) ? 0 : 1;
         } else {
-            return 1;
+            return -1;
         }
     } else if (g_Settings.scheduleMode == 2) {
         // Sunrise / Sunset Sync
-        auto times = SolarCalculator::Calculate(g_Settings.scheduleLatitude, g_Settings.scheduleLongitude, st);
+        auto times = GetCachedSolarTimes(g_Settings.scheduleLatitude, g_Settings.scheduleLongitude, st);
         if (times.hasSunrise && times.hasSunset) {
             int riseM = (times.sunriseHour * 60 + times.sunriseMinute + g_Settings.scheduleSunriseOffset) % 1440;
             if (riseM < 0) riseM += 1440;
@@ -176,6 +215,10 @@ static int GetScheduleOnlyDesiredState() {
             } else {
                 return (nowM >= setM && nowM < riseM) ? 0 : 1;
             }
+        } else if (times.isPolarNight) {
+            return 0;
+        } else if (times.isPolarDay) {
+            return 1;
         }
     }
 
@@ -225,6 +268,8 @@ void Refresh(bool clearManualOverride) {
         s_manualOverrideDesiredState = -1;
     }
     s_lastEvaluatedState = -1;
+    s_solarCache.valid = false;
+    UpdateScheduleTimer();
     Tick();
 }
 

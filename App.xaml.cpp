@@ -206,11 +206,11 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 break;
             case IDM_TRAY_DARK:
                 ScheduleManager::ClearPowerDarkOverride();
-                ThemeManager::SetState(0, !noOsd && g_Settings.osdHotkeyEnabled);
+                ThemeManager::SetState(0, !noOsd && g_Settings.osdIconClickEnabled);
                 break;
             case IDM_TRAY_LIGHT:
                 ScheduleManager::ClearPowerDarkOverride();
-                ThemeManager::SetState(1, !noOsd && g_Settings.osdHotkeyEnabled);
+                ThemeManager::SetState(1, !noOsd && g_Settings.osdIconClickEnabled);
                 break;
             case IDM_TRAY_SETTINGS:
                 ShowSettingsWindow();
@@ -431,7 +431,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 while (s_ipcRunning)
                 {
                     DWORD dwWait = WaitForMultipleObjects(6, waitHandles, FALSE, INFINITE);
-                    if (!s_ipcRunning || dwWait == WAIT_OBJECT_0) break;
+                    if (!s_ipcRunning || dwWait == WAIT_OBJECT_0 || dwWait == WAIT_FAILED) break;
 
                     if (dwWait == WAIT_OBJECT_0 + 1) // Show Settings
                     {

@@ -19,7 +19,6 @@ std::wstring GetKeyDisplayName(UINT vk);
 
 bool Register(HWND hWnd = NULL);
 void Unregister(HWND hWnd = NULL);
-bool IsRegistered();
 bool HasConflict();
 
 } // namespace HotkeyManager

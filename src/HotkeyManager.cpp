@@ -232,10 +232,6 @@ void Unregister(HWND hWnd) {
     }
 }
 
-bool IsRegistered() {
-    return s_isToggleRegistered;
-}
-
 bool HasConflict() {
     if (g_Settings.hotkeyEnabled && !g_Settings.hotkey.empty() && !s_isToggleRegistered) return true;
     if (g_Settings.forceHotkeysEnabled) {

@@ -161,8 +161,6 @@
   "Schedule_SunSourceDesc": "Select whether to use Windows Location service or manual geographic coordinates",
   "Schedule_SunSourceLocationService": "Location service",
   "Schedule_SunSourceCoordinates": "Geographic coordinates",
-  "Schedule_SunCoordsTitle": "Geographic Coordinates",
-  "Schedule_SunCoordsDesc": "Latitude and longitude used to compute local sunrise and sunset",
   "Schedule_LatitudeTitle": "Latitude",
   "Schedule_LatitudeDesc": "Geographic coordinate north or south of the equator (-90.0° to 90.0°)",
   "Schedule_LongitudeTitle": "Longitude",

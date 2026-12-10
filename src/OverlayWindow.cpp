@@ -45,11 +45,6 @@ void OverlayWindow::Show(int themeState, const std::wstring& target)
     }
 }
 
-void OverlayWindow::OnThemeChanged()
-{
-    SyncWithSystem();
-}
-
 void OverlayWindow::PreArm(int nextExpectedState, const std::wstring& target)
 {
     if (s_overlayWindow)

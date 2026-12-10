@@ -1857,13 +1857,22 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             int apps = ThemeManager::ReadRegKey(L"AppsUseLightTheme", 1);
             int sys = ThemeManager::ReadRegKey(L"SystemUsesLightTheme", 1);
-            wchar_t buf[256];
-            swprintf_s(buf, g_Loc.Get(L"Gen_StatusMixed", L"Mixed mode: Apps (%s), Windows (%s)").c_str(),
-                       apps ? lightStr.c_str() : darkStr.c_str(),
-                       sys ? lightStr.c_str() : darkStr.c_str());
+            std::wstring msg = g_Loc.Get(L"Gen_StatusMixed", L"Mixed mode: Apps (%s), Windows (%s)");
+            const std::wstring& appStr = apps ? lightStr : darkStr;
+            const std::wstring& sysStr = sys ? lightStr : darkStr;
+            size_t pos = msg.find(L"%s");
+            if (pos != std::wstring::npos)
+            {
+                msg.replace(pos, 2, appStr);
+                pos = msg.find(L"%s", pos + appStr.size());
+                if (pos != std::wstring::npos)
+                {
+                    msg.replace(pos, 2, sysStr);
+                }
+            }
             ThemeStatusInfoBar().Severity(InfoBarSeverity::Warning);
             ThemeStatusInfoBar().Title(g_Loc.Get(L"Gen_StatusTitle", L"Current Theme") + L": " + g_Loc.Get(L"Theme_Mixed", L"Mixed"));
-            ThemeStatusInfoBar().Message(buf);
+            ThemeStatusInfoBar().Message(msg);
             ThemeStatusInfoBar().IsOpen(true);
             ThemeStatusInfoBar().Visibility(Visibility::Visible);
         }
@@ -2519,13 +2528,6 @@ void CloseSettingsWindow()
         }
         catch (...) {}
     }
-}
-
-bool IsSettingsWindowOpen()
-{
-    if (!s_settingsWindow) return false;
-    auto impl = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
-    return (impl && !impl->IsClosing());
 }
 
 void OnSettingsThemeChanged()

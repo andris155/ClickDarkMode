@@ -161,8 +161,6 @@
   "Schedule_SunSourceDesc": "Válassza ki, hogy a Windows helymeghatározást vagy kézi földrajzi koordinátákat használ",
   "Schedule_SunSourceLocationService": "Helymeghatározási szolgáltatás",
   "Schedule_SunSourceCoordinates": "Földrajzi koordináták",
-  "Schedule_SunCoordsTitle": "Földrajzi koordináták",
-  "Schedule_SunCoordsDesc": "A helyi napkelte és napnyugta kiszámításához használt szélességi és hosszúsági fok",
   "Schedule_LatitudeTitle": "Szélesség (Latitude)",
   "Schedule_LatitudeDesc": "Földrajzi szélesség az Egyenlítőtől északra vagy délre (-90.0° - 90.0°)",
   "Schedule_LongitudeTitle": "Hosszúság (Longitude)",

@@ -14,7 +14,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         void ShowWindow();
         void HideWindow();
         void LoadSettingsToUI();
-        void ApplyAndSave();
         void ApplyTheme();
         void SetupBackdrop();
         void UpdateThemeStatus();
@@ -88,5 +87,4 @@ namespace winrt::ThemeSwitcherApp::factory_implementation
 void InitSettingsWindow(bool show);
 void ShowSettingsWindow();
 void CloseSettingsWindow();
-bool IsSettingsWindowOpen();
 void OnSettingsThemeChanged();

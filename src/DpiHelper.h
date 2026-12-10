@@ -7,15 +7,6 @@
 
 class DpiHelper {
 public:
-    static UINT GetDpiForHwnd(HWND hwnd) {
-        if (hwnd) {
-            UINT dpi = ::GetDpiForWindow(hwnd);
-            if (dpi > 0) return dpi;
-        }
-        UINT dpi = ::GetDpiForSystem();
-        return (dpi > 0) ? dpi : 96;
-    }
-
     static UINT GetDpiForMonitor(HMONITOR hMon) {
         if (hMon) {
             UINT dpiX = 0, dpiY = 0;
