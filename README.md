@@ -38,7 +38,7 @@ Built with **C++20 / C++/WinRT** and **WinUI 3** (Windows App SDK), it features 
 
 | Dark Mode | Light Mode |
 | :---: | :---: |
-| ![Settings Window (Dark Mode)](assets/SettingsDarkModepng.png) | ![Settings Window (Light Mode)](assets/SettingsLightMode.png) |
+| ![Settings Window (Dark Mode)](assets/SettingsDarkMode.png) | ![Settings Window (Light Mode)](assets/SettingsLightMode.png) |
 
 ### System Tray
 *Direct taskbar switching with mode-adaptive tray icons and native WinUI 3 flyout menu.*
