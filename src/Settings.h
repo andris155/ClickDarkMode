@@ -48,6 +48,7 @@ struct AppSettings {
     int scheduleSunriseOffset = 0;    // Sunrise offset in minutes (-180 to +180, default: 0)
     int scheduleSunsetOffset = 0;     // Sunset offset in minutes (-180 to +180, default: 0)
     bool scheduleShowOsd = true;      // Show OSD banner on scheduled switch
+    bool scheduleDeferFullscreen = true; // Defer scheduled switch in fullscreen/presentation mode
 
     void Load();
     void Save();

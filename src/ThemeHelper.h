@@ -98,6 +98,15 @@ public:
         return false;
     }
 
+    static bool IsFullscreenOrPresentationActive() {
+        QUERY_USER_NOTIFICATION_STATE qstate = (QUERY_USER_NOTIFICATION_STATE)0;
+        if (SUCCEEDED(SHQueryUserNotificationState(&qstate))) {
+            return (qstate == QUNS_RUNNING_D3D_FULL_SCREEN ||
+                    qstate == QUNS_PRESENTATION_MODE);
+        }
+        return false;
+    }
+
 private:
     static SystemAccentColors QuerySystemAccentColors() {
         SystemAccentColors colors;

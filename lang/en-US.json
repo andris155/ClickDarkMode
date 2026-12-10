@@ -148,6 +148,8 @@
   "Schedule_ModeSun": "Sunrise / Sunset Sync",
   "Schedule_ShowOsd": "Show OSD On Scheduled Switch",
   "Schedule_ShowOsdDesc": "Display the on-screen visual feedback banner when an automatic transition occurs",
+  "Schedule_DeferFullscreen": "Defer in Fullscreen / Presentation",
+  "Schedule_DeferFullscreenDesc": "Delay automatic theme switches while a fullscreen app, game, or presentation is active",
 
   "Schedule_CustomSection": "Custom Time Schedule",
   "Schedule_LightStart": "Light Mode Start Time",

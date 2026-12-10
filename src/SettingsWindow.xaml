@@ -872,6 +872,28 @@
                                 </Grid>
                             </Border>
 
+                            <!-- Defer scheduled switch in fullscreen / presentation mode -->
+                            <Border x:Name="ScheduleDeferFullscreenCard" Visibility="Collapsed" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE740;" FontSize="16" Width="20" Height="20" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="ScheduleDeferFullscreenTitleText" Text="Defer in Fullscreen / Presentation" FontSize="14" FontWeight="Normal"/>
+                                        <TextBlock x:Name="ScheduleDeferFullscreenDescText" Text="Delay automatic theme switches while a fullscreen app, game, or presentation is active" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ScheduleDeferFullscreenStatusText" Text="On" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                        <ToggleSwitch x:Name="ScheduleDeferFullscreenToggle" MinWidth="0" OnContent="" OffContent="" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
                             <!-- SECTION: CUSTOM TIME SCHEDULE (Visible when Mode == Custom) -->
                             <StackPanel x:Name="CustomScheduleSection" Visibility="Collapsed" Spacing="0">
                                 <TextBlock x:Name="CustomScheduleSectionTitle" Text="Custom Time Schedule" FontSize="14" FontWeight="SemiBold" Margin="0,18,0,6"/>

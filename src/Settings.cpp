@@ -237,6 +237,7 @@ void AppSettings::Load() {
     if (scheduleSunsetOffset < -180 || scheduleSunsetOffset > 180) scheduleSunsetOffset = 0;
 
     scheduleShowOsd = (GetPrivateProfileIntW(L"Schedule", L"ShowOsd", 1, ini.c_str()) != 0);
+    scheduleDeferFullscreen = (GetPrivateProfileIntW(L"Schedule", L"DeferFullscreen", 1, ini.c_str()) != 0);
 }
 
 void AppSettings::Save() {
@@ -285,6 +286,7 @@ void AppSettings::Save() {
     content += L"SunriseOffset=" + std::to_wstring(scheduleSunriseOffset) + L"\r\n";
     content += L"SunsetOffset=" + std::to_wstring(scheduleSunsetOffset) + L"\r\n";
     content += L"ShowOsd=" + std::wstring(scheduleShowOsd ? L"1" : L"0") + L"\r\n";
+    content += L"DeferFullscreen=" + std::wstring(scheduleDeferFullscreen ? L"1" : L"0") + L"\r\n";
 
     static std::wstring s_lastSavedContent;
     if (content != s_lastSavedContent || GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {

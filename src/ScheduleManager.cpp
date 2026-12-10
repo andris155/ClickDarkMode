@@ -2,6 +2,7 @@
 #include "ScheduleManager.h"
 #include "SolarCalculator.h"
 #include "ThemeManager.h"
+#include "ThemeHelper.h"
 #include "Settings.h"
 #include "LocalizationManager.h"
 #include <winrt/Windows.System.Power.h>
@@ -257,6 +258,9 @@ void Tick() {
     if (s_lastEvaluatedState != desired) {
         int current = ThemeManager::GetState();
         if (current != desired) {
+            if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
+                return;
+            }
             ThemeManager::SetState(desired, g_Settings.scheduleShowOsd);
         }
         s_lastEvaluatedState = desired;

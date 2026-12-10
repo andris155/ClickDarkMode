@@ -797,6 +797,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 // Schedule
                 { g_Loc.Get(L"Schedule_ModeTitle", L"Automatic Theme Switching"), catSchedule, L"schedule timer automatic sunset sunrise napkelte napnyugta időzítés automatikus", L"Schedule", ScheduleModeComboBox() },
                 { g_Loc.Get(L"Schedule_ShowOsd", L"Show OSD On Scheduled Switch"), catSchedule, L"schedule osd banner feedback időzítés lebegő visszajelzés", L"Schedule", ScheduleShowOsdToggle() },
+                { g_Loc.Get(L"Schedule_DeferFullscreen", L"Defer in Fullscreen / Presentation"), catSchedule, L"schedule defer fullscreen game presentation teljes képernyő játék bemutató", L"Schedule", ScheduleDeferFullscreenToggle() },
                 { g_Loc.Get(L"Schedule_LightStart", L"Light Mode Start Time"), catSchedule, L"schedule light time start időzítés világos kezdés", L"Schedule", ScheduleLightTimePicker() },
                 { g_Loc.Get(L"Schedule_DarkStart", L"Dark Mode Start Time"), catSchedule, L"schedule dark time start időzítés sötét kezdés", L"Schedule", ScheduleDarkTimePicker() },
                 { g_Loc.Get(L"Schedule_SunSourceTitle", L"Solar Location Source"), catSchedule, L"solar location source method service gps coordinates napállás helymeghatározás forrás", L"Schedule", SunSourceComboBox() },
@@ -1165,6 +1166,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.scheduleSunriseOffset = 0;
             g_Settings.scheduleSunsetOffset = 0;
             g_Settings.scheduleShowOsd = true;
+            g_Settings.scheduleDeferFullscreen = true;
 
             g_Settings.Save();
             g_Loc.SetLanguage(g_Settings.language);
@@ -1414,6 +1416,16 @@ namespace winrt::ThemeSwitcherApp::implementation
             ScheduleShowOsdStatusText().Text(g_Loc.Get(g_Settings.scheduleShowOsd ? L"Common_On" : L"Common_Off", g_Settings.scheduleShowOsd ? L"On" : L"Off").c_str());
             g_Settings.Save();
             g_OverlayWindow.SyncWithSystem();
+        });
+
+        // Defer Scheduled Switch in Fullscreen / Presentation Toggle
+        ScheduleDeferFullscreenToggle().Toggled([this](auto&&, auto&&)
+        {
+            if (m_isUpdatingUI) return;
+            g_Settings.scheduleDeferFullscreen = ScheduleDeferFullscreenToggle().IsOn();
+            ScheduleDeferFullscreenStatusText().Text(g_Loc.Get(g_Settings.scheduleDeferFullscreen ? L"Common_On" : L"Common_Off", g_Settings.scheduleDeferFullscreen ? L"On" : L"Off").c_str());
+            g_Settings.Save();
+            ScheduleManager::Refresh(false);
         });
 
         // Custom Schedule TimePickers
@@ -1768,6 +1780,8 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         ScheduleShowOsdTitleText().Text(g_Loc.Get(L"Schedule_ShowOsd", L"Show OSD On Scheduled Switch"));
         ScheduleShowOsdDescText().Text(g_Loc.Get(L"Schedule_ShowOsdDesc", L"Display the on-screen visual feedback banner when an automatic transition occurs"));
+        ScheduleDeferFullscreenTitleText().Text(g_Loc.Get(L"Schedule_DeferFullscreen", L"Defer in Fullscreen / Presentation"));
+        ScheduleDeferFullscreenDescText().Text(g_Loc.Get(L"Schedule_DeferFullscreenDesc", L"Delay automatic theme switches while a fullscreen app, game, or presentation is active"));
 
         CustomScheduleSectionTitle().Text(g_Loc.Get(L"Schedule_CustomSection", L"Custom Time Schedule"));
         ScheduleLightStartTitleText().Text(g_Loc.Get(L"Schedule_LightStart", L"Light Mode Start Time"));
@@ -1992,6 +2006,10 @@ namespace winrt::ThemeSwitcherApp::implementation
         ScheduleShowOsdToggle().IsOn(g_Settings.scheduleShowOsd);
         ScheduleShowOsdStatusText().Text(g_Loc.Get(g_Settings.scheduleShowOsd ? L"Common_On" : L"Common_Off", g_Settings.scheduleShowOsd ? L"On" : L"Off").c_str());
 
+        // Schedule Defer Fullscreen
+        ScheduleDeferFullscreenToggle().IsOn(g_Settings.scheduleDeferFullscreen);
+        ScheduleDeferFullscreenStatusText().Text(g_Loc.Get(g_Settings.scheduleDeferFullscreen ? L"Common_On" : L"Common_Off", g_Settings.scheduleDeferFullscreen ? L"On" : L"Off").c_str());
+
         // Custom Times
         winrt::Windows::Foundation::TimeSpan lightTs{
             std::chrono::duration_cast<winrt::Windows::Foundation::TimeSpan>(
@@ -2138,6 +2156,7 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         bool isScheduled = (g_Settings.scheduleMode != 0);
         ScheduleShowOsdCard().Visibility(isScheduled ? Visibility::Visible : Visibility::Collapsed);
+        ScheduleDeferFullscreenCard().Visibility(isScheduled ? Visibility::Visible : Visibility::Collapsed);
         CustomScheduleSection().Visibility(g_Settings.scheduleMode == 1 ? Visibility::Visible : Visibility::Collapsed);
         SunScheduleSection().Visibility(g_Settings.scheduleMode == 2 ? Visibility::Visible : Visibility::Collapsed);
 

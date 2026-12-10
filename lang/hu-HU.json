@@ -148,6 +148,8 @@
   "Schedule_ModeSun": "Napkelte / Napnyugta szinkron",
   "Schedule_ShowOsd": "OSD megjelenítése automatikus váltáskor",
   "Schedule_ShowOsdDesc": "Lebegő visszajelző sáv megjelenítése automatikus témaváltás esetén",
+  "Schedule_DeferFullscreen": "Halasztás teljes képernyő / bemutató alatt",
+  "Schedule_DeferFullscreenDesc": "Automatikus témaváltás késleltetése teljes képernyős alkalmazás, játék vagy bemutató közben",
 
   "Schedule_CustomSection": "Egyéni időrend",
   "Schedule_LightStart": "Világos téma kezdési ideje",
