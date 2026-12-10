@@ -60,16 +60,16 @@ Built with **C++20 / C++/WinRT** and **WinUI 3** (Windows App SDK), it features 
 
 ### 1. Fluent WinUI 3 Settings (ClickBrightness Design)
 - Modern Windows 11 Mica backdrop (`transparencyEnabled`) with automatic dark/light mode adaptation and solid color fallbacks.
-- Custom draggable title bar with embedded application icon, title, and interactive instant search box (`SettingsSearchBox`).
-- Left-side Fluent `NavigationView` organized into 5 intuitive pages:
+- Custom draggable title bar with navigation toggle button, embedded application icon, title, and responsive instant search box (`SettingsSearchBox`).
+- Adaptive Fluent `NavigationView` (`Expanded`, `Compact`, and `Minimal` overlay modes with a `500×400` DIP minimum window size) organized into 5 intuitive pages:
   - **General:** Language selection, Application Color Mode (Follow Windows, Dark, Light), Tray Menu Mode, Mica transparency toggle, Mode Switch Target (Both, Apps Only, Windows Only), double-click cooldown delay, OSD settings (auto-hide duration, theme, slide animation toggle, Do Not Disturb suppression), power rules (Dark mode on battery / energy saver), Start with Windows toggle (disabled by default, available when installed in Program Files), and factory reset.
   - **Tray Icon:** Tray Icon Mode ComboBox (Follow Windows [System] by default, Custom, Disabled [Use Program Icon]), Separate Light & Dark icon mode toggle, Show OSD banner on tray click (enabled by default), and unified Custom Icon cards with `Browse...` (`.ico`/`.dll`/`.exe`) and colored preset ComboBoxes (Sun variants including Black, Red, Orange, Green, Teal, Blue, Purple, Pink, Gray, Star, Monitor; Moon variants including Yellow, Red, Orange, Green, Teal, Purple, Pink, Gray, Monitor Dark).
   - **Shortcuts:** Independent **Enable Shortcut** (Toggle, default `Ctrl + Alt + T`) and **Force Dark / Light Shortcuts** (`Ctrl + Alt + D` / `Ctrl + Alt + L`) toggles, interactive key combination capture buttons, separate **Show On-Screen Display (OSD)** toggles for Toggle vs. Force shortcuts, conflict detection, and **Reset Hotkeys**.
   - **Schedule:** Automated dark/light mode transitions with 3 modes:
     - *Disabled (Manual only)*
     - *Custom Time Schedule:* Independent 24-hour TimePickers for Light Mode Start Time and Dark Mode Start Time.
-    - *Sunrise / Sunset Sync:* Calculates local solar sunrise and sunset times based on coordinates with 100% offline NOAA astronomical zenith mathematics. Includes one-click Auto-Detect via Windows Location API, global city preset ComboBox (30 major world cities), sunrise/sunset minute offsets, and live today's solar preview.
-    - *Show OSD On Scheduled Switch:* Automatically hidden when scheduling is disabled.
+    - *Sunrise / Sunset Sync:* Calculates local solar sunrise and sunset times based on coordinates with 100% offline NOAA astronomical zenith mathematics (including polar day/night handling). Includes one-click Auto-Detect via Windows Location API, global city preset ComboBox (30 major world cities), sunrise/sunset minute offsets, and live today's solar preview.
+    - *Show OSD On Scheduled Switch* & *Defer in Fullscreen / Presentation* (enabled by default, delaying automatic switches while a fullscreen app, game, or presentation is active): Automatically hidden when scheduling is disabled.
   - **About:** Version info, application description, technology stack details, and license.
 
 ### 2. Modern On-Screen Display (OSD)
@@ -110,6 +110,8 @@ ClickDarkMode supports deterministic command-line switches for scripting, automa
 | `--dark` | `-d` | Switch explicitly to Dark Mode |
 | `--light` | `-l` | Switch explicitly to Light Mode |
 | `--toggle` | `-t` | Toggle between Dark and Light Mode |
+| `--no-osd` | `-no-osd`, `/no-osd` | Suppress the OSD banner for the CLI action (`--dark`, `--light`, `--toggle`) |
+| `--status` | — | Show current theme and schedule status |
 | `--settings` | `-s` | Open the Settings window |
 | `--exit` | `-e` | Close any running ClickDarkMode instance |
 | `--help` | `-h`, `/?` | Display command-line usage dialog |
