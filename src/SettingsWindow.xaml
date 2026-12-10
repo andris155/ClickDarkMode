@@ -26,10 +26,10 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left Nav Toggle + App Title & Icon -->
-            <StackPanel x:Name="TitleBarLeftPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Padding="8,0,12,0">
+            <StackPanel x:Name="TitleBarLeftPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Padding="6,0,12,0">
                 <Button x:Name="TitleBarNavToggleButton"
                         Style="{StaticResource TitleBarPaneToggleButtonStyle}"
-                        Width="36" Height="32"
+                        Width="40" Height="38"
                         Margin="0"
                         VerticalAlignment="Center"
                         ToolTipService.ToolTip="Toggle navigation"/>
