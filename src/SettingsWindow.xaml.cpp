@@ -419,16 +419,20 @@ namespace winrt::ThemeSwitcherApp::implementation
         AppTitleBar().SizeChanged([this](auto&&, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& args)
         {
             double w = args.NewSize().Width;
-            AppTitleBar().Title(w < 620.0 ? L"" : g_Loc.Get(L"App_Title", L"ClickDarkMode"));
-            SettingsSearchBox().Margin(w >= 760.0
-                ? winrt::Microsoft::UI::Xaml::Thickness{ 72, 0, 0, 0 }
-                : winrt::Microsoft::UI::Xaml::Thickness{ 0, 0, 0, 0 });
+            auto targetTitleVis = (w < 620.0)
+                ? winrt::Microsoft::UI::Xaml::Visibility::Collapsed
+                : winrt::Microsoft::UI::Xaml::Visibility::Visible;
+            if (AppTitleBarText().Visibility() != targetTitleVis)
+            {
+                AppTitleBarText().Visibility(targetTitleVis);
+            }
             SettingsScrollViewer().Padding(w < 640.0
                 ? winrt::Microsoft::UI::Xaml::Thickness{ 12, 4, 12, 16 }
                 : winrt::Microsoft::UI::Xaml::Thickness{ 24, 4, 24, 16 });
+            UpdateTitleBarDragRegions();
         });
 
-        AppTitleBar().PaneToggleRequested([this](auto&&, auto&&)
+        TitleBarNavToggleButton().Click([this](auto&&, auto&&)
         {
             NavView().IsPaneOpen(!NavView().IsPaneOpen());
         });
@@ -438,6 +442,67 @@ namespace winrt::ThemeSwitcherApp::implementation
             SettingsSearchBox().Focus(winrt::Microsoft::UI::Xaml::FocusState::Keyboard);
             args.Handled(true);
         });
+
+        SettingsSearchBox().SizeChanged([this](auto&&, auto&&)
+        {
+            UpdateTitleBarDragRegions();
+        });
+
+        SettingsSearchBox().Loaded([this](auto&&, auto&&)
+        {
+            UpdateTitleBarDragRegions();
+        });
+    }
+
+    void SettingsWindow::UpdateTitleBarDragRegions()
+    {
+        try
+        {
+            if (!m_appWindow) return;
+            auto windowId = m_appWindow.Id();
+            auto nonClientSource = winrt::Microsoft::UI::Input::InputNonClientPointerSource::GetForWindowId(windowId);
+            if (!nonClientSource) return;
+
+            auto searchBox = SettingsSearchBox();
+            if (!searchBox) return;
+
+            auto xamlRoot = searchBox.XamlRoot();
+            if (!xamlRoot) return;
+
+            double scale = xamlRoot.RasterizationScale();
+            std::vector<winrt::Windows::Graphics::RectInt32> rects;
+            auto addPassthrough = [&](winrt::Microsoft::UI::Xaml::FrameworkElement const& elem)
+            {
+                if (!elem || elem.Visibility() != winrt::Microsoft::UI::Xaml::Visibility::Visible) return;
+                auto transform = elem.TransformToVisual(nullptr);
+                auto bounds = transform.TransformBounds(winrt::Windows::Foundation::Rect{
+                    0.0f,
+                    0.0f,
+                    static_cast<float>(elem.ActualWidth()),
+                    static_cast<float>(elem.ActualHeight())
+                });
+                if (bounds.Width <= 0.0f || bounds.Height <= 0.0f) return;
+                rects.push_back(winrt::Windows::Graphics::RectInt32{
+                    static_cast<int32_t>(std::round(bounds.X * scale)),
+                    static_cast<int32_t>(std::round(bounds.Y * scale)),
+                    static_cast<int32_t>(std::round(bounds.Width * scale)),
+                    static_cast<int32_t>(std::round(bounds.Height * scale))
+                });
+            };
+
+            addPassthrough(searchBox);
+            addPassthrough(TitleBarNavToggleButton());
+
+            if (rects.empty()) return;
+
+            nonClientSource.SetRegionRects(
+                winrt::Microsoft::UI::Input::NonClientRegionKind::Passthrough,
+                rects
+            );
+        }
+        catch (...)
+        {
+        }
     }
 
     void SettingsWindow::SetupBackdrop()
@@ -612,7 +677,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 auto wbTitle = HIconToWriteableBitmap(hTitleIcon, 48, 48);
                 if (wbTitle)
                 {
-                    AppTitleBarIconSource().ImageSource(wbTitle);
+                    AppTitleBarIcon().Source(wbTitle);
                 }
                 if (destroyTitleIcon)
                 {
@@ -1569,10 +1634,12 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void SettingsWindow::UpdateLocalizedStrings()
     {
-        double titleWidth = AppTitleBar().ActualWidth();
-        AppTitleBar().Title((titleWidth > 0.0 && titleWidth < 620.0) ? L"" : g_Loc.Get(L"App_Title", L"ClickDarkMode"));
+        AppTitleBarText().Text(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
         m_appWindow.Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
         if (m_hwnd) SetWindowTextW(m_hwnd, g_Loc.Get(L"App_Title", L"ClickDarkMode").c_str());
+        winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(
+            TitleBarNavToggleButton(),
+            winrt::box_value(g_Loc.Get(L"Tip_ToggleNavigation", L"Toggle navigation")));
         SettingsSearchBox().PlaceholderText(g_Loc.Get(L"Search_Placeholder", L"Search settings"));
 
         NavItemGeneral().Content(winrt::box_value(g_Loc.Get(L"Tab_General", L"General")));
@@ -2420,6 +2487,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             SetForegroundWindow(m_hwnd);
         }
+        UpdateTitleBarDragRegions();
     }
 
     void SettingsWindow::HideWindow()

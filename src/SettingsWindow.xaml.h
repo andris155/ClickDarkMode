@@ -37,6 +37,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void PopulateLanguageList();
         void RefreshComboBoxSelections();
         void UpdatePresetComboBoxSelections();
+        void UpdateTitleBarDragRegions();
         void UpdateTitleBarButtons(bool isDark);
 
         void UpdateScheduleVisibility();
