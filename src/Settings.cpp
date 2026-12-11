@@ -238,6 +238,13 @@ void AppSettings::Load() {
 
     scheduleShowOsd = (GetPrivateProfileIntW(L"Schedule", L"ShowOsd", 1, ini.c_str()) != 0);
     scheduleDeferFullscreen = (GetPrivateProfileIntW(L"Schedule", L"DeferFullscreen", 1, ini.c_str()) != 0);
+
+    settingsWindowHasPlacement = (GetPrivateProfileIntW(L"State", L"SettingsWindowHasPlacement", 0, ini.c_str()) != 0);
+    settingsWindowX = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowX", 0, ini.c_str()));
+    settingsWindowY = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowY", 0, ini.c_str()));
+    settingsWindowWidth = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowWidth", 0, ini.c_str()));
+    settingsWindowHeight = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowHeight", 0, ini.c_str()));
+    settingsWindowMaximized = (GetPrivateProfileIntW(L"State", L"SettingsWindowMaximized", 0, ini.c_str()) != 0);
 }
 
 void AppSettings::Save() {
@@ -287,6 +294,13 @@ void AppSettings::Save() {
     content += L"SunsetOffset=" + std::to_wstring(scheduleSunsetOffset) + L"\r\n";
     content += L"ShowOsd=" + std::wstring(scheduleShowOsd ? L"1" : L"0") + L"\r\n";
     content += L"DeferFullscreen=" + std::wstring(scheduleDeferFullscreen ? L"1" : L"0") + L"\r\n";
+    content += L"\r\n[State]\r\n";
+    content += L"SettingsWindowHasPlacement=" + std::wstring(settingsWindowHasPlacement ? L"1" : L"0") + L"\r\n";
+    content += L"SettingsWindowX=" + std::to_wstring(settingsWindowX) + L"\r\n";
+    content += L"SettingsWindowY=" + std::to_wstring(settingsWindowY) + L"\r\n";
+    content += L"SettingsWindowWidth=" + std::to_wstring(settingsWindowWidth) + L"\r\n";
+    content += L"SettingsWindowHeight=" + std::to_wstring(settingsWindowHeight) + L"\r\n";
+    content += L"SettingsWindowMaximized=" + std::wstring(settingsWindowMaximized ? L"1" : L"0") + L"\r\n";
 
     static std::wstring s_lastSavedContent;
     if (content != s_lastSavedContent || GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {

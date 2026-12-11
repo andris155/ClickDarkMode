@@ -369,23 +369,96 @@ namespace winrt::ThemeSwitcherApp::implementation
                 GetMonitorInfoW(hMon, &mi);
                 int screenW = mi.rcWork.right - mi.rcWork.left;
                 int screenH = mi.rcWork.bottom - mi.rcWork.top;
+                int minW = MulDiv(600, dpi, 96);
+                int minH = MulDiv(500, dpi, 96);
 
-                int width = DpiHelper::Scale(860, dpi);
-                int height = DpiHelper::Scale(760, dpi);
-                if (height > screenH - DpiHelper::Scale(50, dpi))
+                if (g_Settings.settingsWindowHasPlacement &&
+                    g_Settings.settingsWindowWidth >= minW &&
+                    g_Settings.settingsWindowHeight >= minH)
                 {
-                    height = screenH - DpiHelper::Scale(50, dpi);
+                    RECT savedRc = {
+                        g_Settings.settingsWindowX,
+                        g_Settings.settingsWindowY,
+                        g_Settings.settingsWindowX + g_Settings.settingsWindowWidth,
+                        g_Settings.settingsWindowY + g_Settings.settingsWindowHeight
+                    };
+                    HMONITOR hSavedMon = MonitorFromRect(&savedRc, MONITOR_DEFAULTTONEAREST);
+                    MONITORINFO savedMi = { sizeof(savedMi) };
+                    GetMonitorInfoW(hSavedMon, &savedMi);
+                    int monW = savedMi.rcWork.right - savedMi.rcWork.left;
+                    int monH = savedMi.rcWork.bottom - savedMi.rcWork.top;
+
+                    int width = (std::clamp)(g_Settings.settingsWindowWidth, minW, (std::max)(minW, monW));
+                    int height = (std::clamp)(g_Settings.settingsWindowHeight, minH, (std::max)(minH, monH));
+                    int x = (std::clamp)(g_Settings.settingsWindowX, static_cast<int>(savedMi.rcWork.left), (std::max)(static_cast<int>(savedMi.rcWork.left), static_cast<int>(savedMi.rcWork.right) - width));
+                    int y = (std::clamp)(g_Settings.settingsWindowY, static_cast<int>(savedMi.rcWork.top), (std::max)(static_cast<int>(savedMi.rcWork.top), static_cast<int>(savedMi.rcWork.bottom) - height));
+
+                    m_appWindow.MoveAndResize({ x, y, width, height });
+                    if (g_Settings.settingsWindowMaximized)
+                    {
+                        if (auto presenter = m_appWindow.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
+                        {
+                            presenter.Maximize();
+                        }
+                    }
+                }
+                else
+                {
+                    int width = DpiHelper::Scale(1200, dpi);
+                    int height = DpiHelper::Scale(750, dpi);
+                    if (width > screenW - DpiHelper::Scale(50, dpi))
+                    {
+                        width = screenW - DpiHelper::Scale(50, dpi);
+                    }
+                    if (height > screenH - DpiHelper::Scale(50, dpi))
+                    {
+                        height = screenH - DpiHelper::Scale(50, dpi);
+                    }
+                    width = (std::max)(width, minW);
+                    height = (std::max)(height, minH);
+
+                    int x = mi.rcWork.left + (screenW - width) / 2;
+                    int y = mi.rcWork.top + (screenH - height) / 2;
+
+                    m_appWindow.MoveAndResize({ x, y, width, height });
                 }
 
-                int x = mi.rcWork.left + (screenW - width) / 2;
-                int y = mi.rcWork.top + (screenH - height) / 2;
-
-                m_appWindow.MoveAndResize({ x, y, width, height });
+                m_appWindow.Changed([this](Microsoft::UI::Windowing::AppWindow const& sender, Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
+                {
+                    if (m_isClosing) return;
+                    if (!args.DidPositionChange() && !args.DidSizeChange()) return;
+                    if (auto presenter = sender.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
+                    {
+                        auto state = presenter.State();
+                        if (state == Microsoft::UI::Windowing::OverlappedPresenterState::Restored)
+                        {
+                            auto pos = sender.Position();
+                            auto sz = sender.Size();
+                            if (sz.Width > 0 && sz.Height > 0)
+                            {
+                                g_Settings.settingsWindowHasPlacement = true;
+                                g_Settings.settingsWindowX = pos.X;
+                                g_Settings.settingsWindowY = pos.Y;
+                                g_Settings.settingsWindowWidth = sz.Width;
+                                g_Settings.settingsWindowHeight = sz.Height;
+                                g_Settings.settingsWindowMaximized = false;
+                            }
+                        }
+                        else if (state == Microsoft::UI::Windowing::OverlappedPresenterState::Maximized)
+                        {
+                            g_Settings.settingsWindowMaximized = true;
+                        }
+                    }
+                });
 
                 m_appWindow.Closing([this](auto&&, Microsoft::UI::Windowing::AppWindowClosingEventArgs const&)
                 {
                     m_isClosing = true;
                     StopCapture(false);
+                    if (g_Settings.settingsWindowHasPlacement)
+                    {
+                        g_Settings.Save();
+                    }
 
                     bool isDark = ThemeHelper::IsAppInDarkMode(g_Settings.appTheme);
                     if (m_hwnd)
@@ -416,23 +489,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
 
-        AppTitleBar().SizeChanged([this](auto&&, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& args)
-        {
-            double w = args.NewSize().Width;
-            auto targetTitleVis = (w < 620.0)
-                ? winrt::Microsoft::UI::Xaml::Visibility::Collapsed
-                : winrt::Microsoft::UI::Xaml::Visibility::Visible;
-            if (AppTitleBarText().Visibility() != targetTitleVis)
-            {
-                AppTitleBarText().Visibility(targetTitleVis);
-            }
-            SettingsScrollViewer().Padding(w < 640.0
-                ? winrt::Microsoft::UI::Xaml::Thickness{ 12, 4, 12, 16 }
-                : winrt::Microsoft::UI::Xaml::Thickness{ 24, 4, 24, 16 });
-            UpdateTitleBarDragRegions();
-        });
-
-        TitleBarNavToggleButton().Click([this](auto&&, auto&&)
+        AppTitleBar().PaneToggleRequested([this](auto&&, auto&&)
         {
             NavView().IsPaneOpen(!NavView().IsPaneOpen());
         });
@@ -442,67 +499,6 @@ namespace winrt::ThemeSwitcherApp::implementation
             SettingsSearchBox().Focus(winrt::Microsoft::UI::Xaml::FocusState::Keyboard);
             args.Handled(true);
         });
-
-        SettingsSearchBox().SizeChanged([this](auto&&, auto&&)
-        {
-            UpdateTitleBarDragRegions();
-        });
-
-        SettingsSearchBox().Loaded([this](auto&&, auto&&)
-        {
-            UpdateTitleBarDragRegions();
-        });
-    }
-
-    void SettingsWindow::UpdateTitleBarDragRegions()
-    {
-        try
-        {
-            if (!m_appWindow) return;
-            auto windowId = m_appWindow.Id();
-            auto nonClientSource = winrt::Microsoft::UI::Input::InputNonClientPointerSource::GetForWindowId(windowId);
-            if (!nonClientSource) return;
-
-            auto searchBox = SettingsSearchBox();
-            if (!searchBox) return;
-
-            auto xamlRoot = searchBox.XamlRoot();
-            if (!xamlRoot) return;
-
-            double scale = xamlRoot.RasterizationScale();
-            std::vector<winrt::Windows::Graphics::RectInt32> rects;
-            auto addPassthrough = [&](winrt::Microsoft::UI::Xaml::FrameworkElement const& elem)
-            {
-                if (!elem || elem.Visibility() != winrt::Microsoft::UI::Xaml::Visibility::Visible) return;
-                auto transform = elem.TransformToVisual(nullptr);
-                auto bounds = transform.TransformBounds(winrt::Windows::Foundation::Rect{
-                    0.0f,
-                    0.0f,
-                    static_cast<float>(elem.ActualWidth()),
-                    static_cast<float>(elem.ActualHeight())
-                });
-                if (bounds.Width <= 0.0f || bounds.Height <= 0.0f) return;
-                rects.push_back(winrt::Windows::Graphics::RectInt32{
-                    static_cast<int32_t>(std::round(bounds.X * scale)),
-                    static_cast<int32_t>(std::round(bounds.Y * scale)),
-                    static_cast<int32_t>(std::round(bounds.Width * scale)),
-                    static_cast<int32_t>(std::round(bounds.Height * scale))
-                });
-            };
-
-            addPassthrough(searchBox);
-            addPassthrough(TitleBarNavToggleButton());
-
-            if (rects.empty()) return;
-
-            nonClientSource.SetRegionRects(
-                winrt::Microsoft::UI::Input::NonClientRegionKind::Passthrough,
-                rects
-            );
-        }
-        catch (...)
-        {
-        }
     }
 
     void SettingsWindow::SetupBackdrop()
@@ -677,7 +673,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 auto wbTitle = HIconToWriteableBitmap(hTitleIcon, 48, 48);
                 if (wbTitle)
                 {
-                    AppTitleBarIcon().Source(wbTitle);
+                    AppTitleBarIconSource().ImageSource(wbTitle);
                 }
                 if (destroyTitleIcon)
                 {
@@ -1634,12 +1630,9 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void SettingsWindow::UpdateLocalizedStrings()
     {
-        AppTitleBarText().Text(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
+        AppTitleBar().Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
         m_appWindow.Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
         if (m_hwnd) SetWindowTextW(m_hwnd, g_Loc.Get(L"App_Title", L"ClickDarkMode").c_str());
-        winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(
-            TitleBarNavToggleButton(),
-            winrt::box_value(g_Loc.Get(L"Tip_ToggleNavigation", L"Toggle navigation")));
         SettingsSearchBox().PlaceholderText(g_Loc.Get(L"Search_Placeholder", L"Search settings"));
 
         NavItemGeneral().Content(winrt::box_value(g_Loc.Get(L"Tab_General", L"General")));
@@ -2336,8 +2329,8 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 UINT dpi = GetDpiForWindow(hWnd);
                 if (dpi == 0) dpi = 96;
-                mmi->ptMinTrackSize.x = MulDiv(500, dpi, 96);
-                mmi->ptMinTrackSize.y = MulDiv(400, dpi, 96);
+                mmi->ptMinTrackSize.x = MulDiv(600, dpi, 96);
+                mmi->ptMinTrackSize.y = MulDiv(500, dpi, 96);
                 return 0;
             }
         }
@@ -2487,7 +2480,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             SetForegroundWindow(m_hwnd);
         }
-        UpdateTitleBarDragRegions();
     }
 
     void SettingsWindow::HideWindow()
