@@ -129,17 +129,42 @@ ClickDarkMode supports deterministic command-line switches for scripting, automa
   - **C++ (v143 / v145) Universal Windows Platform tools**
   - **Windows 11 SDK** (10.0.26100.0 or higher)
   - **MSVC v143/v145 - VS 2022 C++ ARM64 build tools** (optional, for ARM64 builds)
-- Optional: WiX Toolset v5 (if creating MSI installers)
+- Optional: NuGet CLI (`winget install Microsoft.NuGet`, or `nuget.exe` in the repo root / `PATH`) for CLI builds — `nuget.exe` and `packages/` are not included in the repository
+- Optional: .NET SDK / WiX Toolset v5 (if creating MSI installers; `build-installer.bat` can install WiX v5.0.2 automatically)
 
 ---
 
-### Option A: Building with Visual Studio (Recommended)
+### Option A: Building with Batch Scripts (Recommended)
 
-1. Open `ClickDarkMode.sln` in **Visual Studio 2022**.
+> **First-time build:** `nuget.exe` and `packages/` are not included in the repository. If `packages/` is missing, `build.bat` will automatically run `nuget restore ClickDarkMode.sln` when NuGet CLI is installed (e.g. `winget install Microsoft.NuGet`), or you can restore packages by building once in Visual Studio.
+
+Run from a normal Command Prompt or double-click the script (no Developer Command Prompt required):
+
+- **x64 Release (default):**
+  ```cmd
+  build.bat
+  ```
+- **ARM64 Release:**
+  ```cmd
+  build-arm64.bat
+  ```
+- **Common options:**
+  ```cmd
+  build.bat Debug x64 --no-pause
+  build.bat Release ARM64 --clean --no-pause
+  ```
+
+`build.bat` automatically locates `MSBuild.exe` via `vswhere`, restores `packages\` with `nuget.exe` if missing, copies icons, and bundles the MSVC CRT DLLs into the output folder.
+
+---
+
+### Option B: Building with Visual Studio
+
+1. Open `ClickDarkMode.sln` in **Visual Studio 2022** (or newer).
 2. Select your desired build configuration and platform:
    - **Configuration:** `Release` (or `Debug`)
    - **Platform:** `x64` or `ARM64`
-3. Visual Studio will automatically restore the required NuGet packages (defined in `packages.config`). If not, right-click the solution in Solution Explorer and select **Restore NuGet Packages**.
+3. Visual Studio will automatically restore the required NuGet packages into `packages\` (defined in `packages.config`). If not, right-click the solution in Solution Explorer and select **Restore NuGet Packages**.
 4. Press `Ctrl + Shift + B` (or select **Build > Build Solution**).
 
 The compiled binary will be placed in:
@@ -148,7 +173,7 @@ The compiled binary will be placed in:
 
 ---
 
-### Option B: Building via Command Line (MSBuild)
+### Option C: Building via Command Line (MSBuild)
 
 Open **Developer Command Prompt for VS 2022** or **Developer PowerShell**, navigate to the project directory, and run:
 
@@ -193,34 +218,39 @@ type nul > bin\x64\Release\portable.txt
 
 ## Packaging & Distribution
 
-### 1. Portable ZIP Package (PowerShell)
-You can create a standalone distribution ZIP using PowerShell:
-```powershell
-Compress-Archive -Path bin\x64\Release\* -DestinationPath bin\ClickDarkMode-1.0.7-x64-portable.zip
-```
-*(Ensure `lang\`, `.ico` files, and `portable.txt` are included alongside the executable and runtime libraries).*
+### 1. Portable ZIP Package
+Use the included batch scripts (after building the target architecture, or let `build-portable-arm64.bat` build ARM64 if missing):
+- **x64 (default):**
+  ```cmd
+  build-portable.bat
+  ```
+- **ARM64:**
+  ```cmd
+  build-portable-arm64.bat
+  ```
+- **Both x64 & ARM64:**
+  ```cmd
+  build-portable.bat all
+  ```
+
+This generates `bin\ClickDarkMode-1.0.7-<arch>-portable.zip` with `portable.txt`, `lang\`, icons, `LICENSE`, and `README.md` included.
 
 ### 2. MSI Installer (WiX Toolset v5)
-To package an installer using WiX v5:
+Use the included batch scripts (which automatically run an incremental build, install WiX v5.0.2 / extensions if missing, and build the MSI):
+- **x64 (default):**
+  ```cmd
+  build-installer.bat
+  ```
+- **ARM64:**
+  ```cmd
+  build-installer-arm64.bat
+  ```
+- **Both x64 & ARM64:**
+  ```cmd
+  build-installer.bat all
+  ```
 
-1. **Install WiX Toolset and extensions:**
-   ```cmd
-   dotnet tool install --global wix --version 5.0.2
-   wix extension add WixToolset.UI.wixext/5.0.2 -g
-   wix extension add WixToolset.Util.wixext/5.0.2 -g
-   ```
-
-2. **Build the MSI installer:**
-   - **x64:**
-     ```cmd
-     wix build installer\Package.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o bin\ClickDarkMode-1.0.7-x64.msi
-     ```
-   - **ARM64:**
-     ```cmd
-     wix build installer\Package.wxs -arch arm64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o bin\ClickDarkMode-1.0.7-arm64.msi
-     ```
-
-The installer features per-machine installation into `C:\Program Files\ClickDarkMode`, Start Menu and optional Desktop shortcuts, and running-process detection.
+The installer (`bin\ClickDarkMode-1.0.7-<arch>.msi`) features per-machine installation into `C:\Program Files\ClickDarkMode`, Start Menu and optional Desktop shortcuts, and running-process detection.
 
 ---
 
