@@ -2228,6 +2228,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         if (g_Settings.transparencyEnabled)
         {
             RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(winrt::Microsoft::UI::Colors::Transparent()));
+            NavView().Resources().Remove(winrt::box_value(L"NavigationViewDefaultPaneBackground"));
         }
         else
         {
@@ -2235,7 +2236,17 @@ namespace winrt::ThemeSwitcherApp::implementation
                 ? winrt::Microsoft::UI::ColorHelper::FromArgb(255, 32, 32, 32)
                 : winrt::Microsoft::UI::ColorHelper::FromArgb(255, 243, 243, 243);
             RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(solidBg));
+
+            winrt::Windows::UI::Color solidPaneBg = isDark
+                ? winrt::Microsoft::UI::ColorHelper::FromArgb(255, 44, 44, 44)
+                : winrt::Microsoft::UI::ColorHelper::FromArgb(255, 243, 243, 243);
+            NavView().Resources().Insert(
+                winrt::box_value(L"NavigationViewDefaultPaneBackground"),
+                winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(solidPaneBg));
         }
+        // Force NavigationView to re-resolve {ThemeResource NavigationViewDefaultPaneBackground}
+        NavView().RequestedTheme(isDark ? ElementTheme::Light : ElementTheme::Dark);
+        NavView().RequestedTheme(ElementTheme::Default);
 
         if (m_hwnd)
         {
