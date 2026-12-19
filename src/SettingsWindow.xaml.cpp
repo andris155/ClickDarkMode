@@ -320,11 +320,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 wchar_t* lastSlash = wcsrchr(exePath, L'\\');
                 std::wstring exeDir = lastSlash ? std::wstring(exePath, lastSlash + 1) : L"";
 
-                std::wstring iconPath = exeDir + L"program.ico";
-                if (GetFileAttributesW(iconPath.c_str()) == INVALID_FILE_ATTRIBUTES)
-                {
-                    iconPath = exeDir + L"resources\\program.ico";
-                }
+                std::wstring iconPath = exeDir + L"resources\\program.ico";
 
                 bool iconSet = false;
                 if (GetFileAttributesW(iconPath.c_str()) != INVALID_FILE_ATTRIBUTES)

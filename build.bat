@@ -186,8 +186,7 @@ if %ERRORLEVEL% neq 0 (
     exit /b %ERRORLEVEL%
 )
 
-:: Copy new or updated icons (lang files and resources.pri are handled by MSBuild targets)
-xcopy /y /d "%~dp0resources\*.ico" "%OUTPUT_DIR%\" >nul
+:: Lang files, resources, and resources.pri are handled by MSBuild targets
 
 :: Copy MSVC Runtime DLLs app-locally only if missing, to keep the app self-contained without slowing incremental builds
 if exist "%OUTPUT_DIR%\vcruntime140.dll" goto skip_crt
