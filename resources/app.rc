@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "resource.h"
+#include "version.h"
 
 IDI_APP_ICON ICON "program.ico"
 IDI_ICON_SUN ICON "sun.ico"
@@ -28,8 +29,8 @@ IDI_ICON_MOON_GRAY ICON "moon-gray.ico"
 
 // Version Information
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     1,0,7,0
-PRODUCTVERSION  1,0,7,0
+FILEVERSION     CDM_VERSION_MAJOR,CDM_VERSION_MINOR,CDM_VERSION_PATCH,CDM_VERSION_BUILD
+PRODUCTVERSION  CDM_VERSION_MAJOR,CDM_VERSION_MINOR,CDM_VERSION_PATCH,CDM_VERSION_BUILD
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 #ifdef _DEBUG
 FILEFLAGS       VS_FF_DEBUG
@@ -46,11 +47,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "andris155"
             VALUE "FileDescription",  "ClickDarkMode"
-            VALUE "FileVersion",      "1.0.7.0"
+            VALUE "FileVersion",      CDM_VERSION_4_STR
             VALUE "InternalName",     "ClickDarkMode"
             VALUE "OriginalFilename", "ClickDarkMode.exe"
             VALUE "ProductName",      "ClickDarkMode"
-            VALUE "ProductVersion",   "v1.0.7"
+            VALUE "ProductVersion",   CDM_VERSION_V_STR
             VALUE "LegalCopyright",   "Copyright (C) 2026 andris155"
         END
     END

@@ -9,6 +9,7 @@
 #include "OverlayWindow.h"
 #include "ScheduleManager.h"
 #include "resource.h"
+#include "version.h"
 
 #include <microsoft.ui.xaml.window.h>
 #include <winrt/Microsoft.UI.Interop.h>
@@ -480,7 +481,7 @@ static void InitTrayMenu() {
 
         // 3. About info (disabled item)
         s_aboutItem = winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem();
-        s_aboutItem.Text(L"ClickDarkMode v1.0.7");
+        s_aboutItem.Text(L"ClickDarkMode " CDM_VERSION_V_WSTR);
         s_aboutItem.Height(32.0);
         s_aboutItem.Padding({ 11.0, 4.0, 11.0, 5.0 });
         auto iconInfo = winrt::Microsoft::UI::Xaml::Controls::FontIcon();

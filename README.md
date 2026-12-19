@@ -233,7 +233,7 @@ Use the included batch scripts (after building the target architecture, or let `
   build-portable.bat all
   ```
 
-This generates `bin\ClickDarkMode-1.0.7-<arch>-portable.zip` with `portable.txt`, `lang\`, icons, `LICENSE`, and `README.md` included.
+This generates `bin\ClickDarkMode-<version>-<arch>-portable.zip` with `portable.txt`, `lang\`, icons, `LICENSE`, and `README.md` included.
 
 ### 2. MSI Installer (WiX Toolset v5)
 Use the included batch scripts (which automatically run an incremental build, install WiX v5.0.2 / extensions if missing, and build the MSI):
@@ -250,7 +250,7 @@ Use the included batch scripts (which automatically run an incremental build, in
   build-installer.bat all
   ```
 
-The installer (`bin\ClickDarkMode-1.0.7-<arch>.msi`) features per-machine installation into `C:\Program Files\ClickDarkMode`, Start Menu and optional Desktop shortcuts, and running-process detection.
+The installer (`bin\ClickDarkMode-<version>-<arch>.msi`) features per-machine installation into `C:\Program Files\ClickDarkMode`, Start Menu and optional Desktop shortcuts, and running-process detection.
 
 ---
 

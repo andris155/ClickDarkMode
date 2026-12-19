@@ -20,6 +20,7 @@
 #include "ScheduleManager.h"
 #include "OverlayWindow.h"
 #include "resource.h"
+#include "version.h"
 
 #include <microsoft.ui.xaml.window.h>
 #include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
@@ -2199,9 +2200,9 @@ namespace winrt::ThemeSwitcherApp::implementation
         AboutHeaderTitle().Text(g_Loc.Get(L"About_HeaderTitle", L"About ClickDarkMode"));
         AboutHeaderSubtitle().Text(g_Loc.Get(L"About_HeaderSubtitle", L"Lightweight, modern Windows 11 theme switching utility"));
 #if defined(_M_ARM64)
-        AboutVersionText().Text(L"Version 1.0.7 (ARM64 Release)");
+        AboutVersionText().Text(L"Version " CDM_VERSION_WSTR L" (ARM64 Release)");
 #else
-        AboutVersionText().Text(L"Version 1.0.7 (x64 Release)");
+        AboutVersionText().Text(L"Version " CDM_VERSION_WSTR L" (x64 Release)");
 #endif
         AboutAppTypeText().Text(g_Loc.Get(L"About_AppType", L"Native WinUI 3 Desktop Application"));
         AboutDescTitleText().Text(g_Loc.Get(L"About_DescTitle", L"Description"));
