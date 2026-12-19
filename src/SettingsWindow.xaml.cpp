@@ -30,6 +30,7 @@
 #include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Microsoft.Windows.Storage.Pickers.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <robuffer.h>
 #include <dwmapi.h>
@@ -972,8 +973,10 @@ namespace winrt::ThemeSwitcherApp::implementation
                 { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animÃ¡ciÃ³ csÃºszÃ¡s megjelenÃ­tÃ©s", L"General", OsdAnimationToggle() },
                 { g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"), catGen, L"battery power unplugged dark mode akkumulÃ¡tor tÃ¶ltÅ‘ sÃ¶tÃ©t mÃ³d", L"General", DarkOnBatteryToggle() },
                 { g_Loc.Get(L"Gen_DarkOnEnergySaver", L"Dark mode on energy saver"), catGen, L"energy saver battery saver power saving dark mode energiatakarÃ©kos akkukÃ­mÃ©lÅ‘ sÃ¶tÃ©t mÃ³d", L"General", DarkOnEnergySaverToggle() },
-                { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indÃ­tÃ¡s indulÃ¡s", L"General", StartupToggle() },
-                { g_Loc.Get(L"Gen_RestoreDefaults", L"Restore Defaults"), catGen, L"restore reset factory defaults alapÃ©rtelmezÃ©sek visszaÃ¡llÃ­tÃ¡s", L"General", RestoreDefaultsButton() },
+                { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indítás indulás", L"General", StartupToggle() },
+                { g_Loc.Get(L"Gen_ImportSettings", L"Import"), catGen, L"import restore backup load config settings ini importálás visszaállítás biztonsági mentés betöltés beállítások", L"General", ImportSettingsButton() },
+                { g_Loc.Get(L"Gen_ExportSettings", L"Export"), catGen, L"export backup save config settings ini exportálás mentés biztonsági mentés beállítások", L"General", ExportSettingsButton() },
+                { g_Loc.Get(L"Gen_RestoreDefaults", L"Restore Defaults"), catGen, L"restore reset factory defaults alapértelmezések visszaállítás", L"General", RestoreDefaultsButton() },
 
                 // Tray Icon
                 { g_Loc.Get(L"Icon_TrayIconMode", L"Tray Icon"), catTray, L"tray icon mode appearance follow windows custom disabled tÃ¡lcaikon megjelenÃ©s kÃ¶vetÃ©s egyÃ©ni letiltva", L"Tray", TrayIconModeComboBox() },
@@ -1471,6 +1474,22 @@ namespace winrt::ThemeSwitcherApp::implementation
             ScheduleSave();
         });
 
+        // Import / Export Settings
+        SettingsTransferInfoBar().Closed([this](auto&&, auto&&)
+        {
+            SettingsTransferInfoBar().Visibility(Visibility::Collapsed);
+        });
+
+        ExportSettingsButton().Click([this](auto&&, auto&&)
+        {
+            ExportSettingsAsync();
+        });
+
+        ImportSettingsButton().Click([this](auto&&, auto&&)
+        {
+            ImportSettingsAsync();
+        });
+
         // Restore Defaults Flyout Confirm Button
         ConfirmRestoreDefaultsButton().Click([this](auto&&, auto&&)
         {
@@ -1479,60 +1498,9 @@ namespace winrt::ThemeSwitcherApp::implementation
                 RestoreDefaultsFlyout().Hide();
             }
 
-            g_Settings.language = L"default";
-            g_Settings.appTheme = 0;
-            g_Settings.trayMenuTheme = 0;
-            g_Settings.transparencyEnabled = true;
-            g_Settings.target = L"Both";
-            g_Settings.toggleDelayMs = 500;
-            g_Settings.startWithWindows = false;
-            g_Settings.darkOnBattery = false;
-            g_Settings.darkOnEnergySaver = false;
-            g_Settings.trayIconMode = 0;
-            g_Settings.dualIcons = true;
-            g_Settings.iconFile = L"sun.ico";
-            g_Settings.iconNumber = 1;
-            g_Settings.darkIconFile = L"moon.ico";
-            g_Settings.darkIconNumber = 1;
-            g_Settings.hotkeyEnabled = false;
-            g_Settings.forceHotkeysEnabled = false;
-            g_Settings.hotkey = L"^!t";
-            g_Settings.darkHotkey = L"^!d";
-            g_Settings.lightHotkey = L"^!l";
-            g_Settings.osdHotkeyEnabled = true;
-            g_Settings.osdForceHotkeyEnabled = true;
-            g_Settings.osdIconClickEnabled = true;
-            g_Settings.osdTimeoutMs = 2000;
-            g_Settings.osdTheme = 0;
-            g_Settings.osdSuppressOnDnd = false;
-            g_Settings.osdAnimationEnabled = true;
-            g_Settings.scheduleMode = 0;
-            g_Settings.scheduleSunSource = 0;
-            g_Settings.scheduleLightHour = 7;
-            g_Settings.scheduleLightMinute = 0;
-            g_Settings.scheduleDarkHour = 20;
-            g_Settings.scheduleDarkMinute = 0;
-            g_Settings.scheduleLatitude = 47.4979;
-            g_Settings.scheduleLongitude = 19.0402;
-            g_Settings.scheduleSunriseOffset = 0;
-            g_Settings.scheduleSunsetOffset = 0;
-            g_Settings.scheduleShowOsd = true;
-            g_Settings.scheduleDeferFullscreen = true;
-
+            g_Settings.ResetToDefaults();
             ScheduleSave();
-            g_Loc.SetLanguage(g_Settings.language);
-
-            ScheduleManager::Refresh(true);
-            UpdateLocalizedStrings();
-            PopulateLanguageList();
-            LoadSettingsToUI();
-            RefreshComboBoxSelections();
-            ApplyTheme();
-            SetupBackdrop();
-            TrayIcon::SyncUI();
-            g_OverlayWindow.ResetGraphicsResources();
-            g_OverlayWindow.SyncWithSystem();
-            HotkeyManager::Register();
+            ApplySettingsReload();
         });
 
         // Tray Icon Mode ComboBox
@@ -2085,6 +2053,10 @@ namespace winrt::ThemeSwitcherApp::implementation
             StartupToggle().IsEnabled(false);
         }
         StartupStatusText().Text(g_Loc.Get(StartupToggle().IsOn() ? L"Common_On" : L"Common_Off", StartupToggle().IsOn() ? L"On" : L"Off").c_str());
+        ImportExportTitleText().Text(g_Loc.Get(L"Gen_ImportExport", L"Import / Export Settings"));
+        ImportExportDescText().Text(g_Loc.Get(L"Gen_ImportExportDesc", L"Back up your settings to a file or restore them from a previous backup"));
+        ImportSettingsBtnText().Text(g_Loc.Get(L"Gen_ImportSettings", L"Import"));
+        ExportSettingsBtnText().Text(g_Loc.Get(L"Gen_ExportSettings", L"Export"));
         RestoreDefaultsTitleText().Text(g_Loc.Get(L"Gen_RestoreDefaults", L"Restore Defaults"));
         RestoreDefaultsDescText().Text(g_Loc.Get(L"Gen_RestoreDefaultsDesc", L"Reset all settings to initial factory defaults"));
         RestoreDefaultsButton().Content(winrt::box_value(g_Loc.Get(L"Gen_RestoreDefaults", L"Restore Defaults")));
@@ -2438,6 +2410,139 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
         }
         LocationPresetComboBox().SelectedIndex(matchIdx);
+    }
+
+    void SettingsWindow::ApplySettingsReload()
+    {
+        g_Loc.SetLanguage(g_Settings.language);
+        ScheduleManager::Refresh(true);
+        UpdateLocalizedStrings();
+        PopulateLanguageList();
+        LoadSettingsToUI();
+        RefreshComboBoxSelections();
+        ApplyTheme();
+        SetupBackdrop();
+        TrayIcon::SyncUI();
+        g_OverlayWindow.ResetGraphicsResources();
+        g_OverlayWindow.SyncWithSystem();
+        HotkeyManager::Register();
+    }
+
+    void SettingsWindow::ShowSettingsTransferStatus(bool isSuccess, const std::wstring& message)
+    {
+        SettingsTransferInfoBar().Severity(isSuccess ? InfoBarSeverity::Success : InfoBarSeverity::Error);
+        SettingsTransferInfoBar().Title(isSuccess
+            ? g_Loc.Get(L"Gen_TransferSuccessTitle", L"Success")
+            : g_Loc.Get(L"Gen_TransferErrorTitle", L"Error"));
+        SettingsTransferInfoBar().Message(message);
+        SettingsTransferInfoBar().IsOpen(true);
+        SettingsTransferInfoBar().Visibility(Visibility::Visible);
+    }
+
+    winrt::fire_and_forget SettingsWindow::ExportSettingsAsync()
+    {
+        auto lifetime = get_strong();
+        auto dq = this->DispatcherQueue();
+        ExportSettingsButton().IsEnabled(false);
+        ImportSettingsButton().IsEnabled(false);
+
+        bool succeeded = false;
+        bool canceled = false;
+        try
+        {
+            auto windowId = winrt::Microsoft::UI::GetWindowIdFromWindow(m_hwnd);
+            winrt::Microsoft::Windows::Storage::Pickers::FileSavePicker picker(windowId);
+            picker.SuggestedStartLocation(winrt::Microsoft::Windows::Storage::Pickers::PickerLocationId::DocumentsLibrary);
+            picker.SuggestedFileName(L"ClickDarkMode-settings");
+            picker.FileTypeChoices().Insert(L"INI", winrt::single_threaded_vector<winrt::hstring>({ L".ini" }));
+
+            auto result = co_await picker.PickSaveFileAsync();
+            if (!result)
+            {
+                canceled = true;
+            }
+            else
+            {
+                std::wstring path = result.Path().c_str();
+                succeeded = g_Settings.ExportToFile(path);
+            }
+        }
+        catch (...)
+        {
+            succeeded = false;
+        }
+
+        if (dq)
+        {
+            dq.TryEnqueue([this, lifetime, succeeded, canceled]()
+            {
+                ExportSettingsButton().IsEnabled(true);
+                ImportSettingsButton().IsEnabled(true);
+                if (!canceled)
+                {
+                    ShowSettingsTransferStatus(
+                        succeeded,
+                        succeeded
+                            ? g_Loc.Get(L"Gen_ExportSuccessMsg", L"Settings exported successfully.")
+                            : g_Loc.Get(L"Gen_ExportErrorMsg", L"Failed to export settings."));
+                }
+            });
+        }
+    }
+
+    winrt::fire_and_forget SettingsWindow::ImportSettingsAsync()
+    {
+        auto lifetime = get_strong();
+        auto dq = this->DispatcherQueue();
+        ExportSettingsButton().IsEnabled(false);
+        ImportSettingsButton().IsEnabled(false);
+
+        bool succeeded = false;
+        bool canceled = false;
+        try
+        {
+            auto windowId = winrt::Microsoft::UI::GetWindowIdFromWindow(m_hwnd);
+            winrt::Microsoft::Windows::Storage::Pickers::FileOpenPicker picker(windowId);
+            picker.ViewMode(winrt::Microsoft::Windows::Storage::Pickers::PickerViewMode::List);
+            picker.SuggestedStartLocation(winrt::Microsoft::Windows::Storage::Pickers::PickerLocationId::DocumentsLibrary);
+            picker.FileTypeFilter().Append(L".ini");
+
+            auto result = co_await picker.PickSingleFileAsync();
+            if (!result)
+            {
+                canceled = true;
+            }
+            else
+            {
+                std::wstring path = result.Path().c_str();
+                succeeded = g_Settings.ImportFromFile(path);
+            }
+        }
+        catch (...)
+        {
+            succeeded = false;
+        }
+
+        if (dq)
+        {
+            dq.TryEnqueue([this, lifetime, succeeded, canceled]()
+            {
+                ExportSettingsButton().IsEnabled(true);
+                ImportSettingsButton().IsEnabled(true);
+                if (!canceled)
+                {
+                    if (succeeded)
+                    {
+                        ApplySettingsReload();
+                        ShowSettingsTransferStatus(true, g_Loc.Get(L"Gen_ImportSuccessMsg", L"Settings imported successfully."));
+                    }
+                    else
+                    {
+                        ShowSettingsTransferStatus(false, g_Loc.Get(L"Gen_ImportErrorMsg", L"Failed to import settings. Make sure the file is a valid ClickDarkMode settings file."));
+                    }
+                }
+            });
+        }
     }
 
     winrt::fire_and_forget SettingsWindow::DetectLocationAsync()

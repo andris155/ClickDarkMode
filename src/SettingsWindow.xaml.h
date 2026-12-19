@@ -51,6 +51,10 @@ namespace winrt::ThemeSwitcherApp::implementation
         void UpdateDetectedLocationText();
         void PopulateLocationPresets();
         winrt::fire_and_forget DetectLocationAsync();
+        void ApplySettingsReload();
+        void ShowSettingsTransferStatus(bool isSuccess, const std::wstring& message);
+        winrt::fire_and_forget ExportSettingsAsync();
+        winrt::fire_and_forget ImportSettingsAsync();
 
         void EnsureTrayTabLoaded();
         void EnsureScheduleTabLoaded();

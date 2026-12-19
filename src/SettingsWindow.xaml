@@ -410,6 +410,41 @@
                                 </Grid>
                             </Border>
 
+                            <!-- Import / Export Settings Card -->
+                            <Border x:Name="ImportExportCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1" CornerRadius="4" Padding="16,12,16,12" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE74E;" FontSize="16" Width="20" Height="20" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="ImportExportTitleText" Text="Import / Export Settings" FontSize="14" FontWeight="Normal"/>
+                                        <TextBlock x:Name="ImportExportDescText" Text="Back up your settings to a file or restore them from a previous backup" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Button x:Name="ImportSettingsButton" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE896;" FontSize="14"/>
+                                                <TextBlock x:Name="ImportSettingsBtnText" Text="Import"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="ExportSettingsButton" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE898;" FontSize="14"/>
+                                                <TextBlock x:Name="ExportSettingsBtnText" Text="Export"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Import / Export Status InfoBar -->
+                            <InfoBar x:Name="SettingsTransferInfoBar" IsOpen="False" Visibility="Collapsed" IsClosable="True" Margin="0,0,0,4"/>
+
                             <!-- Restore Defaults Card with Confirmation Flyout -->
                             <Border x:Name="RestoreDefaultsCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"

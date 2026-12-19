@@ -60,6 +60,9 @@ struct AppSettings {
 
     void Load();
     void Save();
+    void ResetToDefaults();
+    bool ExportToFile(const std::wstring& filePath) const;
+    bool ImportFromFile(const std::wstring& filePath);
 };
 
 extern AppSettings g_Settings;

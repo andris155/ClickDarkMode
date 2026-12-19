@@ -126,190 +126,287 @@ bool SetStartWithWindows(bool enable) {
 
 } // namespace Config
 
-void AppSettings::Load() {
-    std::wstring ini = Config::GetIniFilePath();
+namespace {
+
+bool HasRecognizedIniSection(const std::wstring& iniPath) {
+    WritePrivateProfileStringW(NULL, NULL, NULL, iniPath.c_str()); // Flush cache
+    wchar_t sections[4096] = { 0 };
+    DWORD chars = GetPrivateProfileSectionNamesW(sections, 4096, iniPath.c_str());
+    if (chars == 0) {
+        return false;
+    }
+
+    const wchar_t* p = sections;
+    while (*p != L'\0') {
+        if (_wcsicmp(p, L"Settings") == 0 || _wcsicmp(p, L"Schedule") == 0) {
+            return true;
+        }
+        p += wcslen(p) + 1;
+    }
+    return false;
+}
+
+std::wstring SerializeIni(const AppSettings& s, bool includeState) {
+    std::wstring content;
+    content.reserve(1024);
+    content += L"\xFEFF"; // UTF-16LE BOM for GetPrivateProfile* Unicode support
+    content += L"[Settings]\r\n";
+    content += L"Language=" + s.language + L"\r\n";
+    content += L"AppTheme=" + std::to_wstring(s.appTheme) + L"\r\n";
+    content += L"TrayMenuTheme=" + std::to_wstring(s.trayMenuTheme) + L"\r\n";
+    content += L"TransparencyEnabled=" + std::wstring(s.transparencyEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"Target=" + s.target + L"\r\n";
+    content += L"ToggleDelayMs=" + std::to_wstring(s.toggleDelayMs) + L"\r\n";
+    content += L"TrayIconMode=" + std::to_wstring(s.trayIconMode) + L"\r\n";
+    content += L"DualIcons=" + std::wstring(s.dualIcons ? L"1" : L"0") + L"\r\n";
+    content += L"IconFile=" + s.iconFile + L"\r\n";
+    content += L"IconNumber=" + std::to_wstring(s.iconNumber) + L"\r\n";
+    content += L"DarkIconFile=" + s.darkIconFile + L"\r\n";
+    content += L"DarkIconNumber=" + std::to_wstring(s.darkIconNumber) + L"\r\n";
+    content += L"Hotkey=" + s.hotkey + L"\r\n";
+    content += L"DarkHotkey=" + s.darkHotkey + L"\r\n";
+    content += L"LightHotkey=" + s.lightHotkey + L"\r\n";
+    content += L"HotkeyEnabled=" + std::wstring(s.hotkeyEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"ForceHotkeysEnabled=" + std::wstring(s.forceHotkeysEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"ShowOsdOnHotkey=" + std::wstring(s.osdHotkeyEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"ShowOsdOnForceHotkey=" + std::wstring(s.osdForceHotkeyEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"ShowOsdOnTrayClick=" + std::wstring(s.osdIconClickEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"OsdTimeoutMs=" + std::to_wstring(s.osdTimeoutMs) + L"\r\n";
+    content += L"OsdTheme=" + std::to_wstring(s.osdTheme) + L"\r\n";
+    content += L"SuppressOsdOnDoNotDisturb=" + std::wstring(s.osdSuppressOnDnd ? L"1" : L"0") + L"\r\n";
+    content += L"ShowOsdAnimation=" + std::wstring(s.osdAnimationEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"DarkOnBattery=" + std::wstring(s.darkOnBattery ? L"1" : L"0") + L"\r\n";
+    content += L"DarkOnEnergySaver=" + std::wstring(s.darkOnEnergySaver ? L"1" : L"0") + L"\r\n";
+    content += L"StartWithWindows=" + std::wstring(s.startWithWindows ? L"1" : L"0") + L"\r\n";
+    content += L"\r\n[Schedule]\r\n";
+    content += L"Mode=" + std::to_wstring(s.scheduleMode) + L"\r\n";
+    content += L"SunSource=" + std::to_wstring(s.scheduleSunSource) + L"\r\n";
+    content += L"LightHour=" + std::to_wstring(s.scheduleLightHour) + L"\r\n";
+    content += L"LightMinute=" + std::to_wstring(s.scheduleLightMinute) + L"\r\n";
+    content += L"DarkHour=" + std::to_wstring(s.scheduleDarkHour) + L"\r\n";
+    content += L"DarkMinute=" + std::to_wstring(s.scheduleDarkMinute) + L"\r\n";
+    content += L"Latitude=" + std::to_wstring(s.scheduleLatitude) + L"\r\n";
+    content += L"Longitude=" + std::to_wstring(s.scheduleLongitude) + L"\r\n";
+    content += L"SunriseOffset=" + std::to_wstring(s.scheduleSunriseOffset) + L"\r\n";
+    content += L"SunsetOffset=" + std::to_wstring(s.scheduleSunsetOffset) + L"\r\n";
+    content += L"ShowOsd=" + std::wstring(s.scheduleShowOsd ? L"1" : L"0") + L"\r\n";
+    content += L"DeferFullscreen=" + std::wstring(s.scheduleDeferFullscreen ? L"1" : L"0") + L"\r\n";
+
+    if (includeState) {
+        content += L"\r\n[State]\r\n";
+        content += L"SettingsWindowHasPlacement=" + std::wstring(s.settingsWindowHasPlacement ? L"1" : L"0") + L"\r\n";
+        content += L"SettingsWindowX=" + std::to_wstring(s.settingsWindowX) + L"\r\n";
+        content += L"SettingsWindowY=" + std::to_wstring(s.settingsWindowY) + L"\r\n";
+        content += L"SettingsWindowWidth=" + std::to_wstring(s.settingsWindowWidth) + L"\r\n";
+        content += L"SettingsWindowHeight=" + std::to_wstring(s.settingsWindowHeight) + L"\r\n";
+        content += L"SettingsWindowMaximized=" + std::wstring(s.settingsWindowMaximized ? L"1" : L"0") + L"\r\n";
+    }
+
+    return content;
+}
+
+void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState) {
     wchar_t buf[MAX_PATH] = { 0 };
 
     // Language
     GetPrivateProfileStringW(L"Settings", L"Language", L"default", buf, MAX_PATH, ini.c_str());
-    language = (wcslen(buf) > 0) ? buf : L"default";
-    g_Loc.SetLanguage(language);
+    s.language = (wcslen(buf) > 0) ? buf : L"default";
 
     // AppTheme (0 = Follow Windows (app), 1 = Dark, 2 = Light)
-    appTheme = (int)GetPrivateProfileIntW(L"Settings", L"AppTheme", 0, ini.c_str());
-    if (appTheme < 0 || appTheme > 2) appTheme = 0;
+    s.appTheme = (int)GetPrivateProfileIntW(L"Settings", L"AppTheme", 0, ini.c_str());
+    if (s.appTheme < 0 || s.appTheme > 2) s.appTheme = 0;
 
     // TrayMenuTheme (0 = Follow Windows (system), 1 = Dark, 2 = Light)
-    trayMenuTheme = (int)GetPrivateProfileIntW(L"Settings", L"TrayMenuTheme", 0, ini.c_str());
-    if (trayMenuTheme < 0 || trayMenuTheme > 2) trayMenuTheme = 0;
+    s.trayMenuTheme = (int)GetPrivateProfileIntW(L"Settings", L"TrayMenuTheme", 0, ini.c_str());
+    if (s.trayMenuTheme < 0 || s.trayMenuTheme > 2) s.trayMenuTheme = 0;
 
     // TransparencyEnabled (default: 1)
-    transparencyEnabled = (GetPrivateProfileIntW(L"Settings", L"TransparencyEnabled", 1, ini.c_str()) != 0);
+    s.transparencyEnabled = (GetPrivateProfileIntW(L"Settings", L"TransparencyEnabled", 1, ini.c_str()) != 0);
 
     // Target ("Both", "Apps", "System")
     GetPrivateProfileStringW(L"Settings", L"Target", L"Both", buf, MAX_PATH, ini.c_str());
     if (_wcsicmp(buf, L"Apps") == 0 || _wcsicmp(buf, L"System") == 0 || _wcsicmp(buf, L"Both") == 0) {
-        target = buf;
+        s.target = buf;
     } else {
-        target = L"Both";
+        s.target = L"Both";
     }
 
     // ToggleDelayMs
     int delay = (int)GetPrivateProfileIntW(L"Settings", L"ToggleDelayMs", 500, ini.c_str());
-    toggleDelayMs = (std::max)(0, delay);
+    s.toggleDelayMs = (std::max)(0, delay);
 
     // StartWithWindows
     bool regStartup = Config::IsStartWithWindowsEnabled();
     int iniStartup = (int)GetPrivateProfileIntW(L"Settings", L"StartWithWindows", -1, ini.c_str());
     if (iniStartup != -1) {
-        startWithWindows = (iniStartup == 1);
+        s.startWithWindows = (iniStartup == 1);
     } else {
-        startWithWindows = regStartup;
+        s.startWithWindows = regStartup;
     }
 
     // TrayIconMode
-    trayIconMode = (int)GetPrivateProfileIntW(L"Settings", L"TrayIconMode", 0, ini.c_str());
-    if (trayIconMode < 0 || trayIconMode > 2) trayIconMode = 0;
+    s.trayIconMode = (int)GetPrivateProfileIntW(L"Settings", L"TrayIconMode", 0, ini.c_str());
+    if (s.trayIconMode < 0 || s.trayIconMode > 2) s.trayIconMode = 0;
 
     // DualIcons
-    dualIcons = (GetPrivateProfileIntW(L"Settings", L"DualIcons", 1, ini.c_str()) == 1);
+    s.dualIcons = (GetPrivateProfileIntW(L"Settings", L"DualIcons", 1, ini.c_str()) == 1);
 
     // IconFile & IconNumber
     GetPrivateProfileStringW(L"Settings", L"IconFile", L"sun.ico", buf, MAX_PATH, ini.c_str());
-    iconFile = (wcslen(buf) > 0) ? buf : L"sun.ico";
-    iconNumber = (int)GetPrivateProfileIntW(L"Settings", L"IconNumber", 1, ini.c_str());
+    s.iconFile = (wcslen(buf) > 0) ? buf : L"sun.ico";
+    s.iconNumber = (int)GetPrivateProfileIntW(L"Settings", L"IconNumber", 1, ini.c_str());
 
     // DarkIconFile & DarkIconNumber
     GetPrivateProfileStringW(L"Settings", L"DarkIconFile", L"moon.ico", buf, MAX_PATH, ini.c_str());
-    darkIconFile = (wcslen(buf) > 0) ? buf : L"moon.ico";
-    darkIconNumber = (int)GetPrivateProfileIntW(L"Settings", L"DarkIconNumber", 1, ini.c_str());
+    s.darkIconFile = (wcslen(buf) > 0) ? buf : L"moon.ico";
+    s.darkIconNumber = (int)GetPrivateProfileIntW(L"Settings", L"DarkIconNumber", 1, ini.c_str());
 
     // Hotkey & HotkeyEnabled
     GetPrivateProfileStringW(L"Settings", L"Hotkey", L"^!t", buf, MAX_PATH, ini.c_str());
-    hotkey = (wcslen(buf) > 0) ? buf : L"^!t";
+    s.hotkey = (wcslen(buf) > 0) ? buf : L"^!t";
     GetPrivateProfileStringW(L"Settings", L"DarkHotkey", L"^!d", buf, MAX_PATH, ini.c_str());
-    darkHotkey = (wcslen(buf) > 0) ? buf : L"^!d";
+    s.darkHotkey = (wcslen(buf) > 0) ? buf : L"^!d";
     GetPrivateProfileStringW(L"Settings", L"LightHotkey", L"^!l", buf, MAX_PATH, ini.c_str());
-    lightHotkey = (wcslen(buf) > 0) ? buf : L"^!l";
-    hotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"HotkeyEnabled", 0, ini.c_str()) == 1);
-    forceHotkeysEnabled = (GetPrivateProfileIntW(L"Settings", L"ForceHotkeysEnabled", 0, ini.c_str()) == 1);
+    s.lightHotkey = (wcslen(buf) > 0) ? buf : L"^!l";
+    s.hotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"HotkeyEnabled", 0, ini.c_str()) == 1);
+    s.forceHotkeysEnabled = (GetPrivateProfileIntW(L"Settings", L"ForceHotkeysEnabled", 0, ini.c_str()) == 1);
 
     // OSD Settings
-    osdHotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnHotkey", 1, ini.c_str()) == 1);
-    osdForceHotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnForceHotkey", 1, ini.c_str()) == 1);
-    osdIconClickEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnTrayClick", 1, ini.c_str()) == 1);
-    osdTimeoutMs = (int)GetPrivateProfileIntW(L"Settings", L"OsdTimeoutMs", 2000, ini.c_str());
-    if (osdTimeoutMs < 200) osdTimeoutMs = 2000;
-    osdTheme = (int)GetPrivateProfileIntW(L"Settings", L"OsdTheme", 0, ini.c_str());
-    if (osdTheme < 0 || osdTheme > 2) osdTheme = 0;
-    osdSuppressOnDnd = (GetPrivateProfileIntW(L"Settings", L"SuppressOsdOnDoNotDisturb", 0, ini.c_str()) == 1);
-    osdAnimationEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdAnimation", 1, ini.c_str()) != 0);
+    s.osdHotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnHotkey", 1, ini.c_str()) == 1);
+    s.osdForceHotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnForceHotkey", 1, ini.c_str()) == 1);
+    s.osdIconClickEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnTrayClick", 1, ini.c_str()) == 1);
+    s.osdTimeoutMs = (int)GetPrivateProfileIntW(L"Settings", L"OsdTimeoutMs", 2000, ini.c_str());
+    if (s.osdTimeoutMs < 200) s.osdTimeoutMs = 2000;
+    s.osdTheme = (int)GetPrivateProfileIntW(L"Settings", L"OsdTheme", 0, ini.c_str());
+    if (s.osdTheme < 0 || s.osdTheme > 2) s.osdTheme = 0;
+    s.osdSuppressOnDnd = (GetPrivateProfileIntW(L"Settings", L"SuppressOsdOnDoNotDisturb", 0, ini.c_str()) == 1);
+    s.osdAnimationEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdAnimation", 1, ini.c_str()) != 0);
 
     // Power & Battery
-    darkOnBattery = (GetPrivateProfileIntW(L"Settings", L"DarkOnBattery", 0, ini.c_str()) == 1);
-    darkOnEnergySaver = (GetPrivateProfileIntW(L"Settings", L"DarkOnEnergySaver", 0, ini.c_str()) == 1);
+    s.darkOnBattery = (GetPrivateProfileIntW(L"Settings", L"DarkOnBattery", 0, ini.c_str()) == 1);
+    s.darkOnEnergySaver = (GetPrivateProfileIntW(L"Settings", L"DarkOnEnergySaver", 0, ini.c_str()) == 1);
 
     // Schedule Settings
-    scheduleMode = (int)GetPrivateProfileIntW(L"Schedule", L"Mode", 0, ini.c_str());
-    if (scheduleMode < 0 || scheduleMode > 2) scheduleMode = 0;
-    scheduleSunSource = (int)GetPrivateProfileIntW(L"Schedule", L"SunSource", 0, ini.c_str());
-    if (scheduleSunSource < 0 || scheduleSunSource > 1) scheduleSunSource = 0;
-    scheduleLightHour = (int)GetPrivateProfileIntW(L"Schedule", L"LightHour", 7, ini.c_str());
-    scheduleLightMinute = (int)GetPrivateProfileIntW(L"Schedule", L"LightMinute", 0, ini.c_str());
-    scheduleDarkHour = (int)GetPrivateProfileIntW(L"Schedule", L"DarkHour", 20, ini.c_str());
-    scheduleDarkMinute = (int)GetPrivateProfileIntW(L"Schedule", L"DarkMinute", 0, ini.c_str());
+    s.scheduleMode = (int)GetPrivateProfileIntW(L"Schedule", L"Mode", 0, ini.c_str());
+    if (s.scheduleMode < 0 || s.scheduleMode > 2) s.scheduleMode = 0;
+    s.scheduleSunSource = (int)GetPrivateProfileIntW(L"Schedule", L"SunSource", 0, ini.c_str());
+    if (s.scheduleSunSource < 0 || s.scheduleSunSource > 1) s.scheduleSunSource = 0;
+    s.scheduleLightHour = (int)GetPrivateProfileIntW(L"Schedule", L"LightHour", 7, ini.c_str());
+    if (s.scheduleLightHour < 0 || s.scheduleLightHour > 23) s.scheduleLightHour = 7;
+    s.scheduleLightMinute = (int)GetPrivateProfileIntW(L"Schedule", L"LightMinute", 0, ini.c_str());
+    if (s.scheduleLightMinute < 0 || s.scheduleLightMinute > 59) s.scheduleLightMinute = 0;
+    s.scheduleDarkHour = (int)GetPrivateProfileIntW(L"Schedule", L"DarkHour", 20, ini.c_str());
+    if (s.scheduleDarkHour < 0 || s.scheduleDarkHour > 23) s.scheduleDarkHour = 20;
+    s.scheduleDarkMinute = (int)GetPrivateProfileIntW(L"Schedule", L"DarkMinute", 0, ini.c_str());
+    if (s.scheduleDarkMinute < 0 || s.scheduleDarkMinute > 59) s.scheduleDarkMinute = 0;
 
     wchar_t latBuf[64] = { 0 };
     GetPrivateProfileStringW(L"Schedule", L"Latitude", L"47.4979", latBuf, 64, ini.c_str());
-    try { scheduleLatitude = std::stod(latBuf); } catch (...) { scheduleLatitude = 47.4979; }
+    try { s.scheduleLatitude = std::stod(latBuf); } catch (...) { s.scheduleLatitude = 47.4979; }
+    if (s.scheduleLatitude < -90.0 || s.scheduleLatitude > 90.0) s.scheduleLatitude = 47.4979;
 
     wchar_t lonBuf[64] = { 0 };
     GetPrivateProfileStringW(L"Schedule", L"Longitude", L"19.0402", lonBuf, 64, ini.c_str());
-    try { scheduleLongitude = std::stod(lonBuf); } catch (...) { scheduleLongitude = 19.0402; }
+    try { s.scheduleLongitude = std::stod(lonBuf); } catch (...) { s.scheduleLongitude = 19.0402; }
+    if (s.scheduleLongitude < -180.0 || s.scheduleLongitude > 180.0) s.scheduleLongitude = 19.0402;
 
     wchar_t offsetBuf[32] = { 0 };
     GetPrivateProfileStringW(L"Schedule", L"SunriseOffset", L"0", offsetBuf, 32, ini.c_str());
-    try { scheduleSunriseOffset = std::stoi(offsetBuf); } catch (...) { scheduleSunriseOffset = 0; }
-    if (scheduleSunriseOffset < -180 || scheduleSunriseOffset > 180) scheduleSunriseOffset = 0;
+    try { s.scheduleSunriseOffset = std::stoi(offsetBuf); } catch (...) { s.scheduleSunriseOffset = 0; }
+    if (s.scheduleSunriseOffset < -180 || s.scheduleSunriseOffset > 180) s.scheduleSunriseOffset = 0;
 
     GetPrivateProfileStringW(L"Schedule", L"SunsetOffset", L"0", offsetBuf, 32, ini.c_str());
-    try { scheduleSunsetOffset = std::stoi(offsetBuf); } catch (...) { scheduleSunsetOffset = 0; }
-    if (scheduleSunsetOffset < -180 || scheduleSunsetOffset > 180) scheduleSunsetOffset = 0;
+    try { s.scheduleSunsetOffset = std::stoi(offsetBuf); } catch (...) { s.scheduleSunsetOffset = 0; }
+    if (s.scheduleSunsetOffset < -180 || s.scheduleSunsetOffset > 180) s.scheduleSunsetOffset = 0;
 
-    scheduleShowOsd = (GetPrivateProfileIntW(L"Schedule", L"ShowOsd", 1, ini.c_str()) != 0);
-    scheduleDeferFullscreen = (GetPrivateProfileIntW(L"Schedule", L"DeferFullscreen", 1, ini.c_str()) != 0);
+    s.scheduleShowOsd = (GetPrivateProfileIntW(L"Schedule", L"ShowOsd", 1, ini.c_str()) != 0);
+    s.scheduleDeferFullscreen = (GetPrivateProfileIntW(L"Schedule", L"DeferFullscreen", 1, ini.c_str()) != 0);
 
-    settingsWindowHasPlacement = (GetPrivateProfileIntW(L"State", L"SettingsWindowHasPlacement", 0, ini.c_str()) != 0);
-    settingsWindowX = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowX", 0, ini.c_str()));
-    settingsWindowY = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowY", 0, ini.c_str()));
-    settingsWindowWidth = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowWidth", 0, ini.c_str()));
-    settingsWindowHeight = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowHeight", 0, ini.c_str()));
-    settingsWindowMaximized = (GetPrivateProfileIntW(L"State", L"SettingsWindowMaximized", 0, ini.c_str()) != 0);
+    if (includeState) {
+        s.settingsWindowHasPlacement = (GetPrivateProfileIntW(L"State", L"SettingsWindowHasPlacement", 0, ini.c_str()) != 0);
+        s.settingsWindowX = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowX", 0, ini.c_str()));
+        s.settingsWindowY = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowY", 0, ini.c_str()));
+        s.settingsWindowWidth = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowWidth", 0, ini.c_str()));
+        s.settingsWindowHeight = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowHeight", 0, ini.c_str()));
+        s.settingsWindowMaximized = (GetPrivateProfileIntW(L"State", L"SettingsWindowMaximized", 0, ini.c_str()) != 0);
+    }
+}
+
+bool WriteUtf16File(const std::wstring& path, const std::wstring& content) {
+    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+
+    const DWORD bytesToWrite = static_cast<DWORD>(content.size() * sizeof(wchar_t));
+    DWORD bytesWritten = 0;
+    BOOL ok = WriteFile(hFile, content.data(), bytesToWrite, &bytesWritten, NULL);
+    CloseHandle(hFile);
+    if (!ok || bytesWritten != bytesToWrite) {
+        return false;
+    }
+
+    WritePrivateProfileStringW(NULL, NULL, NULL, path.c_str()); // Flush Win32 INI cache
+    return true;
+}
+
+} // namespace
+
+void AppSettings::ResetToDefaults() {
+    language = L"default";
+    appTheme = 0;
+    trayMenuTheme = 0;
+    transparencyEnabled = true;
+    target = L"Both";
+    toggleDelayMs = 500;
+    startWithWindows = false;
+    darkOnBattery = false;
+    darkOnEnergySaver = false;
+    trayIconMode = 0;
+    dualIcons = true;
+    iconFile = L"sun.ico";
+    iconNumber = 1;
+    darkIconFile = L"moon.ico";
+    darkIconNumber = 1;
+    hotkeyEnabled = false;
+    forceHotkeysEnabled = false;
+    hotkey = L"^!t";
+    darkHotkey = L"^!d";
+    lightHotkey = L"^!l";
+    osdHotkeyEnabled = true;
+    osdForceHotkeyEnabled = true;
+    osdIconClickEnabled = true;
+    osdTimeoutMs = 2000;
+    osdTheme = 0;
+    osdSuppressOnDnd = false;
+    osdAnimationEnabled = true;
+    scheduleMode = 0;
+    scheduleSunSource = 0;
+    scheduleLightHour = 7;
+    scheduleLightMinute = 0;
+    scheduleDarkHour = 20;
+    scheduleDarkMinute = 0;
+    scheduleLatitude = 47.4979;
+    scheduleLongitude = 19.0402;
+    scheduleSunriseOffset = 0;
+    scheduleSunsetOffset = 0;
+    scheduleShowOsd = true;
+    scheduleDeferFullscreen = true;
+}
+
+void AppSettings::Load() {
+    std::wstring ini = Config::GetIniFilePath();
+    LoadFromIniPath(*this, ini, true);
+    g_Loc.SetLanguage(language);
 }
 
 void AppSettings::Save() {
     std::wstring ini = Config::GetIniFilePath();
-
-    std::wstring content;
-    content.reserve(1024);
-    content += L"\xFEFF"; // UTF-16LE BOM for GetPrivateProfile* Unicode support
-    content += L"[Settings]\r\n";
-    content += L"Language=" + language + L"\r\n";
-    content += L"AppTheme=" + std::to_wstring(appTheme) + L"\r\n";
-    content += L"TrayMenuTheme=" + std::to_wstring(trayMenuTheme) + L"\r\n";
-    content += L"TransparencyEnabled=" + std::wstring(transparencyEnabled ? L"1" : L"0") + L"\r\n";
-    content += L"Target=" + target + L"\r\n";
-    content += L"ToggleDelayMs=" + std::to_wstring(toggleDelayMs) + L"\r\n";
-    content += L"TrayIconMode=" + std::to_wstring(trayIconMode) + L"\r\n";
-    content += L"DualIcons=" + std::wstring(dualIcons ? L"1" : L"0") + L"\r\n";
-    content += L"IconFile=" + iconFile + L"\r\n";
-    content += L"IconNumber=" + std::to_wstring(iconNumber) + L"\r\n";
-    content += L"DarkIconFile=" + darkIconFile + L"\r\n";
-    content += L"DarkIconNumber=" + std::to_wstring(darkIconNumber) + L"\r\n";
-    content += L"Hotkey=" + hotkey + L"\r\n";
-    content += L"DarkHotkey=" + darkHotkey + L"\r\n";
-    content += L"LightHotkey=" + lightHotkey + L"\r\n";
-    content += L"HotkeyEnabled=" + std::wstring(hotkeyEnabled ? L"1" : L"0") + L"\r\n";
-    content += L"ForceHotkeysEnabled=" + std::wstring(forceHotkeysEnabled ? L"1" : L"0") + L"\r\n";
-    content += L"ShowOsdOnHotkey=" + std::wstring(osdHotkeyEnabled ? L"1" : L"0") + L"\r\n";
-    content += L"ShowOsdOnForceHotkey=" + std::wstring(osdForceHotkeyEnabled ? L"1" : L"0") + L"\r\n";
-    content += L"ShowOsdOnTrayClick=" + std::wstring(osdIconClickEnabled ? L"1" : L"0") + L"\r\n";
-    content += L"OsdTimeoutMs=" + std::to_wstring(osdTimeoutMs) + L"\r\n";
-    content += L"OsdTheme=" + std::to_wstring(osdTheme) + L"\r\n";
-    content += L"SuppressOsdOnDoNotDisturb=" + std::wstring(osdSuppressOnDnd ? L"1" : L"0") + L"\r\n";
-    content += L"ShowOsdAnimation=" + std::wstring(osdAnimationEnabled ? L"1" : L"0") + L"\r\n";
-    content += L"DarkOnBattery=" + std::wstring(darkOnBattery ? L"1" : L"0") + L"\r\n";
-    content += L"DarkOnEnergySaver=" + std::wstring(darkOnEnergySaver ? L"1" : L"0") + L"\r\n";
-    content += L"StartWithWindows=" + std::wstring(startWithWindows ? L"1" : L"0") + L"\r\n";
-    content += L"\r\n[Schedule]\r\n";
-    content += L"Mode=" + std::to_wstring(scheduleMode) + L"\r\n";
-    content += L"SunSource=" + std::to_wstring(scheduleSunSource) + L"\r\n";
-    content += L"LightHour=" + std::to_wstring(scheduleLightHour) + L"\r\n";
-    content += L"LightMinute=" + std::to_wstring(scheduleLightMinute) + L"\r\n";
-    content += L"DarkHour=" + std::to_wstring(scheduleDarkHour) + L"\r\n";
-    content += L"DarkMinute=" + std::to_wstring(scheduleDarkMinute) + L"\r\n";
-    content += L"Latitude=" + std::to_wstring(scheduleLatitude) + L"\r\n";
-    content += L"Longitude=" + std::to_wstring(scheduleLongitude) + L"\r\n";
-    content += L"SunriseOffset=" + std::to_wstring(scheduleSunriseOffset) + L"\r\n";
-    content += L"SunsetOffset=" + std::to_wstring(scheduleSunsetOffset) + L"\r\n";
-    content += L"ShowOsd=" + std::wstring(scheduleShowOsd ? L"1" : L"0") + L"\r\n";
-    content += L"DeferFullscreen=" + std::wstring(scheduleDeferFullscreen ? L"1" : L"0") + L"\r\n";
-    content += L"\r\n[State]\r\n";
-    content += L"SettingsWindowHasPlacement=" + std::wstring(settingsWindowHasPlacement ? L"1" : L"0") + L"\r\n";
-    content += L"SettingsWindowX=" + std::to_wstring(settingsWindowX) + L"\r\n";
-    content += L"SettingsWindowY=" + std::to_wstring(settingsWindowY) + L"\r\n";
-    content += L"SettingsWindowWidth=" + std::to_wstring(settingsWindowWidth) + L"\r\n";
-    content += L"SettingsWindowHeight=" + std::to_wstring(settingsWindowHeight) + L"\r\n";
-    content += L"SettingsWindowMaximized=" + std::wstring(settingsWindowMaximized ? L"1" : L"0") + L"\r\n";
+    std::wstring content = SerializeIni(*this, true);
 
     static std::wstring s_lastSavedContent;
     if (content != s_lastSavedContent || GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        HANDLE hFile = CreateFileW(ini.c_str(), GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (hFile != INVALID_HANDLE_VALUE) {
-            DWORD bytesWritten = 0;
-            WriteFile(hFile, content.data(), static_cast<DWORD>(content.size() * sizeof(wchar_t)), &bytesWritten, NULL);
-            CloseHandle(hFile);
-            WritePrivateProfileStringW(NULL, NULL, NULL, ini.c_str()); // Flush Win32 INI cache
+        if (WriteUtf16File(ini, content)) {
             s_lastSavedContent = std::move(content);
         }
     }
@@ -317,4 +414,32 @@ void AppSettings::Save() {
     if (Config::IsInstalledInProgramFiles()) {
         Config::SetStartWithWindows(startWithWindows);
     }
+}
+
+bool AppSettings::ExportToFile(const std::wstring& filePath) const {
+    if (filePath.empty()) {
+        return false;
+    }
+    std::wstring content = SerializeIni(*this, false);
+    return WriteUtf16File(filePath, content);
+}
+
+bool AppSettings::ImportFromFile(const std::wstring& filePath) {
+    if (filePath.empty()) {
+        return false;
+    }
+
+    DWORD attrs = GetFileAttributesW(filePath.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        return false;
+    }
+
+    if (!HasRecognizedIniSection(filePath)) {
+        return false;
+    }
+
+    LoadFromIniPath(*this, filePath, false);
+    g_Loc.SetLanguage(language);
+    Save();
+    return true;
 }
