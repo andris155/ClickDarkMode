@@ -192,7 +192,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         case WM_DEVICECHANGE:
         {
             // DBT_DEVNODES_CHANGED (0x0007) is broadcast when GPU driver restarts/reloads or display devices change
-            if (wParam == DBT_DEVNODES_CHANGED || wParam == 0x0007)
+            if (wParam == DBT_DEVNODES_CHANGED)
             {
                 s_pendingFullGpuReset = true;
                 StartGpuResetTimer(1500);

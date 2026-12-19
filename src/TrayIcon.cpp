@@ -25,13 +25,13 @@
 
 namespace TrayIcon {
 
-static LRESULT CALLBACK TrayMenuAnchorSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
+static LRESULT CALLBACK TrayMenuAnchorSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR /*dwRefData*/) {
     if (uMsg == WM_ERASEBKGND) {
         return 1;
     }
     if (uMsg == WM_PAINT) {
         PAINTSTRUCT ps;
-        HDC hdc = BeginPaint(hWnd, &ps);
+        BeginPaint(hWnd, &ps);
         EndPaint(hWnd, &ps);
         return 0;
     }
@@ -101,10 +101,11 @@ static std::wstring ResolvePath(const std::wstring& path) {
     }
 
     wchar_t winDir[MAX_PATH] = { 0 };
-    GetWindowsDirectoryW(winDir, MAX_PATH);
-    candidate = std::wstring(winDir) + L"\\" + expanded;
-    if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        return candidate;
+    if (GetWindowsDirectoryW(winDir, MAX_PATH) > 0) {
+        candidate = std::wstring(winDir) + L"\\" + expanded;
+        if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            return candidate;
+        }
     }
 
     return std::wstring(expanded);

@@ -9,7 +9,7 @@
 #pragma comment(lib, "shcore.lib")
 #pragma comment(lib, "comctl32.lib")
 
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow)
+int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ PWSTR pCmdLine, _In_ int nCmdShow)
 {
     UNREFERENCED_PARAMETER(hInstance);
     UNREFERENCED_PARAMETER(hPrevInstance);
@@ -171,23 +171,23 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
             }
             if (hExisting)
             {
-                if (targetEvent == EVENT_NAME_EXIT)
+                if (wcscmp(targetEvent, EVENT_NAME_EXIT) == 0)
                 {
                     PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_EXIT, 0), 0);
                 }
-                else if (targetEvent == EVENT_NAME_DARK)
+                else if (wcscmp(targetEvent, EVENT_NAME_DARK) == 0)
                 {
                     PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), lParam);
                 }
-                else if (targetEvent == EVENT_NAME_LIGHT)
+                else if (wcscmp(targetEvent, EVENT_NAME_LIGHT) == 0)
                 {
                     PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), lParam);
                 }
-                else if (targetEvent == EVENT_NAME_TOGGLE)
+                else if (wcscmp(targetEvent, EVENT_NAME_TOGGLE) == 0)
                 {
                     PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), lParam);
                 }
-                else if (targetEvent == EVENT_NAME_SHOW_SETTINGS)
+                else if (wcscmp(targetEvent, EVENT_NAME_SHOW_SETTINGS) == 0)
                 {
                     PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_SETTINGS, 0), 0);
                 }

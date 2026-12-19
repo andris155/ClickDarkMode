@@ -73,6 +73,7 @@ static winrt::event_token s_powerSupplyToken{};
 static PVOID s_epmHandle = nullptr;
 static std::atomic<int> s_effectivePowerMode{ -1 };
 
+_Function_class_(EFFECTIVE_POWER_MODE_CALLBACK)
 static VOID WINAPI EffectivePowerModeCallback(EFFECTIVE_POWER_MODE mode, VOID*) {
     s_effectivePowerMode.store(static_cast<int>(mode));
     if (s_hWnd) {
@@ -133,12 +134,15 @@ void Init(HWND hWnd) {
         });
     }
     UpdateScheduleTimer();
-    PowerRegisterForEffectivePowerModeNotifications(
+    HRESULT hrEpm = PowerRegisterForEffectivePowerModeNotifications(
         EFFECTIVE_POWER_MODE_V2,
         EffectivePowerModeCallback,
         nullptr,
         &s_epmHandle
     );
+    if (FAILED(hrEpm)) {
+        s_epmHandle = nullptr;
+    }
     try {
         using namespace winrt::Microsoft::Windows::System::Power;
         s_powerSupplyToken = PowerManager::PowerSupplyStatusChanged(
