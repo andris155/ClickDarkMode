@@ -1574,27 +1574,43 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             std::wstring& targetFile = isDark ? g_Settings.darkIconFile : g_Settings.iconFile;
             int& targetNum = isDark ? g_Settings.darkIconNumber : g_Settings.iconNumber;
-            std::wstring file = targetFile;
-            int num = targetNum;
-            if (TrayIcon::IsBundledIcon(file) || file.empty())
+            auto result = std::make_shared<TrayIcon::PickedIconResult>();
+            result->file = targetFile;
+            result->number = targetNum;
+            if (TrayIcon::IsBundledIcon(result->file) || result->file.empty())
             {
                 wchar_t sysDir[MAX_PATH] = { 0 };
                 GetSystemDirectoryW(sysDir, MAX_PATH);
-                file = std::wstring(sysDir) + L"\\SHELL32.dll";
-                num = isDark ? 26 : 44;
+                result->file = std::wstring(sysDir) + L"\\SHELL32.dll";
+                result->number = isDark ? 26 : 44;
             }
-            if (TrayIcon::PickIcon(m_hwnd, file, num))
+            auto op = TrayIcon::PickIconFileAsync(m_hwnd, result);
+            auto dq = this->DispatcherQueue();
+            op.Completed([this, isDark, result, dq](auto&& asyncInfo, auto&&)
             {
-                targetFile = file;
-                targetNum = num;
-                ScheduleSave();
-                UpdateIconPreviews();
-                TrayIcon::SyncUI();
-            }
-            else
-            {
-                UpdatePresetComboBoxSelections();
-            }
+                bool ok = false;
+                try { ok = asyncInfo.GetResults(); } catch (...) {}
+                if (dq)
+                {
+                    dq.TryEnqueue([this, isDark, result, ok]()
+                    {
+                        if (ok && result->picked)
+                        {
+                            std::wstring& tf = isDark ? g_Settings.darkIconFile : g_Settings.iconFile;
+                            int& tn = isDark ? g_Settings.darkIconNumber : g_Settings.iconNumber;
+                            tf = result->file;
+                            tn = result->number;
+                            ScheduleSave();
+                            UpdateIconPreviews();
+                            TrayIcon::SyncUI();
+                        }
+                        else
+                        {
+                            UpdatePresetComboBoxSelections();
+                        }
+                    });
+                }
+            });
         };
 
         // Browse Light Icon (defaults to %SystemRoot%\System32\SHELL32.dll if bundled or empty)
@@ -2846,9 +2862,9 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             m_windowPresenter.Restore();
         }
-        else if (m_hwnd && IsIconic(m_hwnd))
+        if (m_appWindow && !m_appWindow.IsVisible())
         {
-            ::ShowWindow(m_hwnd, SW_RESTORE);
+            m_appWindow.Show();
         }
         this->Activate();
         if (m_hwnd)
@@ -2864,10 +2880,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         if (m_appWindow)
         {
             m_appWindow.Hide();
-        }
-        else if (m_hwnd)
-        {
-            ::ShowWindow(m_hwnd, SW_HIDE);
         }
     }
 }

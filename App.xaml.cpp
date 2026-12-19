@@ -29,25 +29,113 @@
 #include <strsafe.h>
 #include <roerrorapi.h>
 #include <dbt.h>
+#include <winrt/Microsoft.UI.Dispatching.h>
+#include <winrt/Microsoft.Windows.System.Power.h>
+#include <winrt/Windows.UI.ViewManagement.h>
+#include <chrono>
 #include <thread>
 #include <atomic>
+
+static winrt::Windows::UI::ViewManagement::UISettings s_uiSettings{ nullptr };
+static winrt::event_token s_uiColorChangedToken{};
+static bool s_uiColorChangedSubscribed = false;
+static winrt::event_token s_displayStatusToken{};
+static winrt::event_token s_suspendStatusToken{};
+static bool s_powerManagerSubscribed = false;
+static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_gpuResetTimer{ nullptr };
 
 static const wchar_t* MAIN_WND_CLASS = L"ClickDarkMode_MessageWndClass";
 static HWND g_hMainWnd = NULL;
 static UINT g_uTaskbarRestartMsg = 0;
-static constexpr UINT_PTR IDT_GPU_RESET_COOLDOWN = 1006;
 static bool s_pendingFullGpuReset = false;
 static HANDLE s_hEvents[5] = { NULL, NULL, NULL, NULL, NULL };
 static HANDLE s_hStopEvent = NULL;
 static std::atomic<bool> s_ipcRunning{ false };
 static std::thread s_ipcThread;
-static HPOWERNOTIFY s_hPowerAcDc = NULL;
-static HPOWERNOTIFY s_hPowerSaving = NULL;
-static HPOWERNOTIFY s_hConsoleDisplay = NULL;
 static bool s_displayWasOff = false;
-static constexpr GUID kGuidAcDcPowerSource = { 0x5d3e9a59, 0xe9d5, 0x4b00, { 0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48 } };
-static constexpr GUID kGuidPowerSavingStatus = { 0xe00958c0, 0xc213, 0x4ace, { 0xac, 0x77, 0xfe, 0xcc, 0xed, 0x2e, 0xee, 0xa5 } };
-static constexpr GUID kGuidConsoleDisplayState = { 0x6fe69556, 0x704a, 0x47a0, { 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47 } };
+
+static void OnGpuResetCooldownTick()
+{
+    if (!g_hMainWnd) return;
+    bool fullGpuReset = s_pendingFullGpuReset;
+    s_pendingFullGpuReset = false;
+
+    if (fullGpuReset)
+    {
+        g_OverlayWindow.ResetGraphicsResources();
+    }
+    else
+    {
+        g_OverlayWindow.RefreshOnDisplayChange();
+    }
+    TrayIcon::CloseTrayMenu();
+    TrayIcon::SyncUI();
+}
+
+static void StartGpuResetTimer(int delayMs)
+{
+    if (!s_gpuResetTimer)
+    {
+        auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+        if (!dq) return;
+        s_gpuResetTimer = dq.CreateTimer();
+        s_gpuResetTimer.IsRepeating(false);
+        s_gpuResetTimer.Tick([](auto&&, auto&&)
+        {
+            OnGpuResetCooldownTick();
+        });
+    }
+    s_gpuResetTimer.Stop();
+    s_gpuResetTimer.Interval(std::chrono::milliseconds(delayMs));
+    s_gpuResetTimer.Start();
+}
+
+static void UnsubscribePowerManager()
+{
+    if (s_powerManagerSubscribed)
+    {
+        try
+        {
+            using namespace winrt::Microsoft::Windows::System::Power;
+            PowerManager::DisplayStatusChanged(s_displayStatusToken);
+            PowerManager::SystemSuspendStatusChanged(s_suspendStatusToken);
+        }
+        catch (...) {}
+        s_displayStatusToken = {};
+        s_suspendStatusToken = {};
+        s_powerManagerSubscribed = false;
+    }
+}
+
+static void HandleDisplayStatusChange()
+{
+    if (!g_hMainWnd) return;
+    using namespace winrt::Microsoft::Windows::System::Power;
+    auto status = PowerManager::DisplayStatus();
+    if (status == DisplayStatus::Off)
+    {
+        s_displayWasOff = true;
+    }
+    else if (s_displayWasOff)
+    {
+        s_displayWasOff = false;
+        ScheduleManager::OnPowerResume();
+    }
+}
+
+static void HandleSuspendStatusChange()
+{
+    if (!g_hMainWnd) return;
+    using namespace winrt::Microsoft::Windows::System::Power;
+    auto status = PowerManager::SystemSuspendStatus();
+    if (status == SystemSuspendStatus::AutoResume || status == SystemSuspendStatus::ManualResume)
+    {
+        ScheduleManager::OnPowerResume();
+        ThemeHelper::GetAccentColors(true);
+        ThemeManager::OnSettingChange(0);
+        StartGpuResetTimer(500);
+    }
+}
 
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -63,9 +151,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         {
         case WM_SETTINGCHANGE:
         {
-            if (ThemeManager::IsBusy())
+            if (ThemeManager::IsBusy() || s_uiColorChangedSubscribed)
             {
-                return 0; // Suppress echo of our own theme broadcast
+                return 0; // Suppress echo or redundant broadcast when UISettings::ColorValuesChanged is active
             }
             ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(lParam);
@@ -76,9 +164,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         case WM_DWMCOLORIZATIONCOLORCHANGED:
         case WM_SYSCOLORCHANGE:
         {
-            if (ThemeManager::IsBusy())
+            if (ThemeManager::IsBusy() || s_uiColorChangedSubscribed)
             {
-                return 0; // Suppress echo of our own theme broadcast
+                return 0; // Suppress echo or redundant broadcast when UISettings::ColorValuesChanged is active
             }
             ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0); // Explicit fallback sync: lParam is numeric, not a string
@@ -89,7 +177,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         {
             // GPU driver update / mode switch occurred: debounce full graphics recreation
             s_pendingFullGpuReset = true;
-            SetTimer(hwnd, IDT_GPU_RESET_COOLDOWN, 1500, NULL);
+            StartGpuResetTimer(1500);
             return 0;
         }
 
@@ -97,7 +185,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         {
             // DWM restarted (e.g. GPU driver update or TDR): recreate WinUI 3 / DComp surfaces
             s_pendingFullGpuReset = true;
-            SetTimer(hwnd, IDT_GPU_RESET_COOLDOWN, 1500, NULL);
+            StartGpuResetTimer(1500);
             return 0;
         }
 
@@ -107,53 +195,27 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             if (wParam == DBT_DEVNODES_CHANGED || wParam == 0x0007)
             {
                 s_pendingFullGpuReset = true;
-                SetTimer(hwnd, IDT_GPU_RESET_COOLDOWN, 1500, NULL);
+                StartGpuResetTimer(1500);
             }
             return 0;
         }
 
         case WM_POWERBROADCAST:
         {
-            if (wParam == PBT_POWERSETTINGCHANGE && lParam != 0)
+            if (!s_powerManagerSubscribed)
             {
-                const auto* pbs = reinterpret_cast<const POWERBROADCAST_SETTING*>(lParam);
-                if (pbs->DataLength >= sizeof(DWORD))
+                if (wParam == PBT_APMPOWERSTATUSCHANGE)
                 {
-                    DWORD val = *reinterpret_cast<const DWORD*>(pbs->Data);
-                    if (IsEqualGUID(pbs->PowerSetting, kGuidPowerSavingStatus))
-                    {
-                        ScheduleManager::OnPowerSavingBroadcast(val != 0);
-                    }
-                    else if (IsEqualGUID(pbs->PowerSetting, kGuidAcDcPowerSource))
-                    {
-                        // PoDc (1) = Battery power, PoAc (0) = AC power
-                        ScheduleManager::OnAcDcBroadcast(val == 1);
-                    }
-                    else if (IsEqualGUID(pbs->PowerSetting, kGuidConsoleDisplayState))
-                    {
-                        if (val == 0)
-                        {
-                            s_displayWasOff = true;
-                        }
-                        else if (val == 1 && s_displayWasOff)
-                        {
-                            s_displayWasOff = false;
-                            ScheduleManager::OnPowerResume();
-                        }
-                    }
+                    ScheduleManager::CheckPowerRules();
                 }
-            }
-            else if (wParam == PBT_APMPOWERSTATUSCHANGE)
-            {
-                ScheduleManager::CheckPowerRules();
-            }
-            else if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND)
-            {
-                // Computer woke up from sleep or hibernation: check power rules before refreshing schedules
-                ScheduleManager::OnPowerResume();
-                ThemeHelper::GetAccentColors(true);
-                ThemeManager::OnSettingChange(0);
-                SetTimer(hwnd, IDT_GPU_RESET_COOLDOWN, 500, NULL);
+                else if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND)
+                {
+                    // Computer woke up from sleep or hibernation: check power rules before refreshing schedules
+                    ScheduleManager::OnPowerResume();
+                    ThemeHelper::GetAccentColors(true);
+                    ThemeManager::OnSettingChange(0);
+                    StartGpuResetTimer(500);
+                }
             }
             return TRUE;
         }
@@ -228,34 +290,6 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             return 0;
         }
 
-        case WM_TIMER:
-        {
-            if (wParam == 1005)
-            {
-                ScheduleManager::Tick();
-                return 0;
-            }
-            else if (wParam == IDT_GPU_RESET_COOLDOWN)
-            {
-                KillTimer(hwnd, IDT_GPU_RESET_COOLDOWN);
-                bool fullGpuReset = s_pendingFullGpuReset;
-                s_pendingFullGpuReset = false;
-
-                if (fullGpuReset)
-                {
-                    g_OverlayWindow.ResetGraphicsResources();
-                }
-                else
-                {
-                    g_OverlayWindow.RefreshOnDisplayChange();
-                }
-                TrayIcon::CloseTrayMenu();
-                TrayIcon::SyncUI();
-                return 0;
-            }
-            break;
-        }
-
         case WM_CLOSE:
         {
             ExitApp();
@@ -264,7 +298,19 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         case WM_DESTROY:
         {
-            KillTimer(hwnd, IDT_GPU_RESET_COOLDOWN);
+            if (s_gpuResetTimer)
+            {
+                try { s_gpuResetTimer.Stop(); } catch (...) {}
+                s_gpuResetTimer = nullptr;
+            }
+            UnsubscribePowerManager();
+            if (s_uiColorChangedSubscribed && s_uiSettings)
+            {
+                try { s_uiSettings.ColorValuesChanged(s_uiColorChangedToken); } catch (...) {}
+                s_uiColorChangedToken = {};
+                s_uiColorChangedSubscribed = false;
+            }
+            s_uiSettings = nullptr;
             ScheduleManager::Uninit();
             TrayIcon::Remove();
             HotkeyManager::Unregister(hwnd);
@@ -317,20 +363,11 @@ void ExitApp()
 
     // 3. Destroy message window
     ScheduleManager::Uninit();
-    if (s_hPowerAcDc)
+    UnsubscribePowerManager();
+    if (s_gpuResetTimer)
     {
-        UnregisterPowerSettingNotification(s_hPowerAcDc);
-        s_hPowerAcDc = NULL;
-    }
-    if (s_hPowerSaving)
-    {
-        UnregisterPowerSettingNotification(s_hPowerSaving);
-        s_hPowerSaving = NULL;
-    }
-    if (s_hConsoleDisplay)
-    {
-        UnregisterPowerSettingNotification(s_hConsoleDisplay);
-        s_hConsoleDisplay = NULL;
+        try { s_gpuResetTimer.Stop(); } catch (...) {}
+        s_gpuResetTimer = nullptr;
     }
     if (g_hMainWnd)
     {
@@ -399,9 +436,50 @@ namespace winrt::ThemeSwitcherApp::implementation
                 HotkeyManager::Register(g_hMainWnd);
                 g_OverlayWindow.Create();
                 ScheduleManager::Init(g_hMainWnd);
-                s_hPowerAcDc = RegisterPowerSettingNotification(g_hMainWnd, &kGuidAcDcPowerSource, DEVICE_NOTIFY_WINDOW_HANDLE);
-                s_hPowerSaving = RegisterPowerSettingNotification(g_hMainWnd, &kGuidPowerSavingStatus, DEVICE_NOTIFY_WINDOW_HANDLE);
-                s_hConsoleDisplay = RegisterPowerSettingNotification(g_hMainWnd, &kGuidConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
+            }
+
+            if (!s_powerManagerSubscribed)
+            {
+                try
+                {
+                    auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+                    using namespace winrt::Microsoft::Windows::System::Power;
+                    s_displayStatusToken = PowerManager::DisplayStatusChanged([dq](auto&&, auto&&)
+                    {
+                        if (dq) dq.TryEnqueue([]() { HandleDisplayStatusChange(); });
+                    });
+                    s_suspendStatusToken = PowerManager::SystemSuspendStatusChanged([dq](auto&&, auto&&)
+                    {
+                        if (dq) dq.TryEnqueue([]() { HandleSuspendStatusChange(); });
+                    });
+                    s_powerManagerSubscribed = true;
+                }
+                catch (...) {}
+            }
+
+            if (!s_uiColorChangedSubscribed)
+            {
+                try
+                {
+                    auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+                    s_uiSettings = winrt::Windows::UI::ViewManagement::UISettings();
+                    s_uiColorChangedToken = s_uiSettings.ColorValuesChanged([dq](auto&&, auto&&)
+                    {
+                        if (dq)
+                        {
+                            dq.TryEnqueue([]()
+                            {
+                                if (!g_hMainWnd || ThemeManager::IsBusy()) return;
+                                ThemeHelper::GetAccentColors(true);
+                                ThemeManager::OnSettingChange(0);
+                            });
+                        }
+                    });
+                    s_uiColorChangedSubscribed = true;
+                }
+                catch (...)
+                {
+                }
             }
 
             // Setup IPC named events and dedicated termination event

@@ -3,6 +3,7 @@
 #include "Settings.h"
 #include "ThemeManager.h"
 #include "resource.h"
+#include <winrt/Microsoft.Windows.AppLifecycle.h>
 
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "shcore.lib")
@@ -95,9 +96,35 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
         return 0;
     }
 
-    // Single instance mutex check & message forwarding
-    HANDLE hMutex = CreateMutexW(NULL, TRUE, L"ClickDarkMode_SingleInstance_Mutex");
-    if (GetLastError() == ERROR_ALREADY_EXISTS)
+    // Initialize WinRT apartment early for AppLifecycle single-instance check
+    bool apartmentInitialized = false;
+    try
+    {
+        winrt::init_apartment(winrt::apartment_type::single_threaded);
+        apartmentInitialized = true;
+    }
+    catch (...)
+    {
+    }
+
+    // Single instance check via Windows App SDK AppInstance (with named mutex fallback)
+    HANDLE hMutex = NULL;
+    bool alreadyRunning = false;
+    try
+    {
+        auto mainInstance = winrt::Microsoft::Windows::AppLifecycle::AppInstance::FindOrRegisterForKey(L"ClickDarkMode_SingleInstance");
+        if (!mainInstance.IsCurrent())
+        {
+            alreadyRunning = true;
+        }
+    }
+    catch (...)
+    {
+        hMutex = CreateMutexW(NULL, TRUE, L"ClickDarkMode_SingleInstance_Mutex");
+        alreadyRunning = (GetLastError() == ERROR_ALREADY_EXISTS);
+    }
+
+    if (alreadyRunning)
     {
         if (pCmdLine && (wcsstr(pCmdLine, L"--sim-battery") || wcsstr(pCmdLine, L"--sim-ac")))
         {
@@ -181,7 +208,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
 
     try
     {
-        winrt::init_apartment(winrt::apartment_type::single_threaded);
+        if (!apartmentInitialized)
+        {
+            winrt::init_apartment(winrt::apartment_type::single_threaded);
+        }
 
         winrt::Microsoft::UI::Xaml::Application::Start([](auto&&)
         {

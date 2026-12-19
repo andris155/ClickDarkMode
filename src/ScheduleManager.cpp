@@ -5,16 +5,18 @@
 #include "ThemeHelper.h"
 #include "Settings.h"
 #include "LocalizationManager.h"
+#include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Windows.System.Power.h>
 #include <powersetting.h>
 #include <atomic>
+#include <chrono>
 
 #pragma comment(lib, "Powrprof.lib")
 
 namespace ScheduleManager {
 
 static HWND s_hWnd = NULL;
-static const UINT_PTR IDT_SCHEDULE_TICK = 1005;
+static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_tickTimer{ nullptr };
 static bool s_scheduleTimerActive = false;
 
 struct SolarCache {
@@ -29,13 +31,16 @@ struct SolarCache {
 static SolarCache s_solarCache;
 
 static void UpdateScheduleTimer() {
-    if (!s_hWnd) return;
     bool needTimer = (g_Settings.scheduleMode != 0);
     if (needTimer && !s_scheduleTimerActive) {
-        SetTimer(s_hWnd, IDT_SCHEDULE_TICK, 30000, NULL); // Check every 30 seconds
-        s_scheduleTimerActive = true;
+        if (s_tickTimer) {
+            s_tickTimer.Start();
+            s_scheduleTimerActive = true;
+        }
     } else if (!needTimer && s_scheduleTimerActive) {
-        KillTimer(s_hWnd, IDT_SCHEDULE_TICK);
+        if (s_tickTimer) {
+            s_tickTimer.Stop();
+        }
         s_scheduleTimerActive = false;
     }
 }
@@ -64,6 +69,7 @@ static bool s_acDcOverride = false;
 static bool s_hasEnergySaverOverride = false;
 static bool s_energySaverOverride = false;
 static winrt::event_token s_energySaverToken{};
+static winrt::event_token s_powerSupplyToken{};
 static PVOID s_epmHandle = nullptr;
 static std::atomic<int> s_effectivePowerMode{ -1 };
 
@@ -78,6 +84,13 @@ static bool IsOnBatteryOnly() {
     if (s_hasAcDcOverride) {
         return s_acDcOverride;
     }
+    try {
+        using namespace winrt::Windows::System::Power;
+        if (PowerManager::BatteryStatus() != BatteryStatus::NotPresent) {
+            return PowerManager::PowerSupplyStatus() == PowerSupplyStatus::NotPresent;
+        }
+        return false;
+    } catch (...) {}
     SYSTEM_POWER_STATUS sps{};
     if (GetSystemPowerStatus(&sps)) {
         return (sps.ACLineStatus == 0) && ((sps.BatteryFlag & 128) == 0);
@@ -110,6 +123,15 @@ static bool IsEnergySaverEnabled() {
 
 void Init(HWND hWnd) {
     s_hWnd = hWnd;
+    auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+    if (dq && !s_tickTimer) {
+        s_tickTimer = dq.CreateTimer();
+        s_tickTimer.Interval(std::chrono::milliseconds(30000));
+        s_tickTimer.IsRepeating(true);
+        s_tickTimer.Tick([](auto&&, auto&&) {
+            Tick();
+        });
+    }
     UpdateScheduleTimer();
     PowerRegisterForEffectivePowerModeNotifications(
         EFFECTIVE_POWER_MODE_V2,
@@ -118,7 +140,21 @@ void Init(HWND hWnd) {
         &s_epmHandle
     );
     try {
-        s_energySaverToken = winrt::Windows::System::Power::PowerManager::EnergySaverStatusChanged(
+        using namespace winrt::Windows::System::Power;
+        s_powerSupplyToken = PowerManager::PowerSupplyStatusChanged(
+            [dq](auto&&, auto&&) {
+                if (dq) {
+                    dq.TryEnqueue([]() {
+                        s_hasAcDcOverride = false;
+                        bool onBattery = IsOnBatteryOnly();
+                        OnAcDcBroadcast(onBattery);
+                    });
+                } else if (s_hWnd) {
+                    s_hasAcDcOverride = false;
+                    PostMessageW(s_hWnd, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+                }
+            });
+        s_energySaverToken = PowerManager::EnergySaverStatusChanged(
             [](auto&&, auto&&) {
                 s_hasEnergySaverOverride = false;
                 if (s_hWnd) {
@@ -135,19 +171,24 @@ void Uninit() {
         PowerUnregisterFromEffectivePowerModeNotifications(s_epmHandle);
         s_epmHandle = nullptr;
     }
+    if (s_powerSupplyToken.value != 0) {
+        try {
+            winrt::Windows::System::Power::PowerManager::PowerSupplyStatusChanged(s_powerSupplyToken);
+        } catch (...) {}
+        s_powerSupplyToken = {};
+    }
     if (s_energySaverToken.value != 0) {
         try {
             winrt::Windows::System::Power::PowerManager::EnergySaverStatusChanged(s_energySaverToken);
         } catch (...) {}
         s_energySaverToken = {};
     }
-    if (s_hWnd) {
-        if (s_scheduleTimerActive) {
-            KillTimer(s_hWnd, IDT_SCHEDULE_TICK);
-            s_scheduleTimerActive = false;
-        }
-        s_hWnd = NULL;
+    if (s_tickTimer) {
+        s_tickTimer.Stop();
+        s_tickTimer = nullptr;
     }
+    s_hWnd = NULL;
+    s_scheduleTimerActive = false;
 }
 
 TodaySunInfo GetTodaySunInfo(double lat, double lon) {

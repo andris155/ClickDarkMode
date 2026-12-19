@@ -16,6 +16,7 @@
 #include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
 #include <winrt/Microsoft.UI.Windowing.h>
+#include <winrt/Microsoft.Windows.Storage.Pickers.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 
@@ -259,6 +260,66 @@ bool PickIcon(HWND hWndParent, std::wstring& inOutFile, int& inOutNumber) {
         return true;
     }
     return false;
+}
+
+winrt::Windows::Foundation::IAsyncOperation<bool> PickIconFileAsync(HWND hWndParent, std::shared_ptr<PickedIconResult> result) {
+    if (!result) co_return false;
+    try {
+        auto windowId = winrt::Microsoft::UI::GetWindowIdFromWindow(hWndParent);
+        winrt::Microsoft::Windows::Storage::Pickers::FileOpenPicker picker(windowId);
+        picker.ViewMode(winrt::Microsoft::Windows::Storage::Pickers::PickerViewMode::Thumbnail);
+        picker.SuggestedStartLocation(winrt::Microsoft::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
+        picker.FileTypeFilter().Append(L".ico");
+        picker.FileTypeFilter().Append(L".dll");
+        picker.FileTypeFilter().Append(L".exe");
+        picker.FileTypeFilter().Append(L".icl");
+
+        auto file = co_await picker.PickSingleFileAsync();
+        if (!file) {
+            co_return false;
+        }
+
+        std::wstring path = file.Path().c_str();
+        if (path.empty()) {
+            co_return false;
+        }
+
+        // For container binaries (.dll/.exe/.icl), let the user pick the icon index inside the file
+        size_t dotPos = path.rfind(L'.');
+        if (dotPos != std::wstring::npos) {
+            std::wstring ext = path.substr(dotPos);
+            if (_wcsicmp(ext.c_str(), L".dll") == 0 ||
+                _wcsicmp(ext.c_str(), L".exe") == 0 ||
+                _wcsicmp(ext.c_str(), L".icl") == 0) {
+                std::wstring chosenFile = path;
+                int chosenNum = 1;
+                if (PickIcon(hWndParent, chosenFile, chosenNum)) {
+                    result->picked = true;
+                    result->file = chosenFile;
+                    result->number = chosenNum;
+                    co_return true;
+                }
+                co_return false;
+            }
+        }
+
+        result->picked = true;
+        result->file = path;
+        result->number = 1;
+        co_return true;
+    }
+    catch (...) {
+        // Fallback to shell32 PickIconDlg if Windows App SDK picker is unavailable
+        std::wstring chosenFile = result->file;
+        int chosenNum = result->number;
+        if (PickIcon(hWndParent, chosenFile, chosenNum)) {
+            result->picked = true;
+            result->file = chosenFile;
+            result->number = chosenNum;
+            co_return true;
+        }
+        co_return false;
+    }
 }
 
 static void InitTrayMenu() {

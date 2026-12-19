@@ -18,6 +18,29 @@
 #include <winrt/Microsoft.UI.Composition.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
 #include <dwmapi.h>
+
+static void GetPrimaryDisplayBoundsAndDpi(MONITORINFO& mi, HMONITOR& outHMon, UINT& outDpi)
+{
+    mi = { sizeof(mi) };
+    outHMon = NULL;
+    outDpi = 0;
+    auto primary = winrt::Microsoft::UI::Windowing::DisplayArea::Primary();
+    if (primary)
+    {
+        auto outer = primary.OuterBounds();
+        auto work = primary.WorkArea();
+        mi.rcMonitor = { outer.X, outer.Y, outer.X + outer.Width, outer.Y + outer.Height };
+        mi.rcWork = { work.X, work.Y, work.X + work.Width, work.Y + work.Height };
+        outHMon = winrt::Microsoft::UI::GetMonitorFromDisplayId(primary.DisplayId());
+        outDpi = DpiHelper::GetDpiForDisplayArea(primary);
+    }
+    if (!outHMon)
+    {
+        outHMon = MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+        GetMonitorInfoW(outHMon, &mi);
+        outDpi = DpiHelper::GetDpiForMonitor(outHMon);
+    }
+}
 #include <commctrl.h>
 #include <algorithm>
 #include <cmath>
@@ -50,9 +73,10 @@ namespace winrt::ThemeSwitcherApp::implementation
         // Keeping the window on the primary monitor ensures it always uses the primary display's DPI
         if (m_hwnd)
         {
-            POINT ptOrigin = { 0, 0 };
-            HMONITOR hMon = MonitorFromPoint(ptOrigin, MONITOR_DEFAULTTOPRIMARY);
-            UINT dpi = DpiHelper::GetDpiForMonitor(hMon);
+            MONITORINFO mi = { sizeof(mi) };
+            HMONITOR hMon = NULL;
+            UINT dpi = 0;
+            GetPrimaryDisplayBoundsAndDpi(mi, hMon, dpi);
             if (dpi == 0) dpi = GetDpiForSystem();
             if (dpi == 0) dpi = 96;
 
@@ -61,8 +85,6 @@ namespace winrt::ThemeSwitcherApp::implementation
             m_lastW = width;
             m_lastH = height;
 
-            MONITORINFO mi = { sizeof(mi) };
-            GetMonitorInfoW(hMon, &mi);
             int marginBottom = DpiHelper::Scale(16, dpi);
             int workW = mi.rcWork.right - mi.rcWork.left;
             int targetX = mi.rcWork.left + (workW - width) / 2;
@@ -360,18 +382,19 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         if (!m_hwnd || !m_appWindow) return;
 
-        POINT ptOrigin = { 0, 0 };
-        HMONITOR hMon = MonitorFromPoint(ptOrigin, MONITOR_DEFAULTTOPRIMARY);
-        auto workArea = Microsoft::UI::Windowing::DisplayArea::Primary().WorkArea();
-
-        UINT dpi = GetCurrentDpi(hMon);
+        MONITORINFO mi = { sizeof(mi) };
+        HMONITOR hMon = NULL;
+        UINT dpi = 0;
+        GetPrimaryDisplayBoundsAndDpi(mi, hMon, dpi);
+        if (dpi == 0) dpi = GetCurrentDpi(hMon);
         int width = DpiHelper::Scale(160, dpi);
         int height = DpiHelper::Scale(48, dpi);
         int marginBottom = DpiHelper::Scale(16, dpi);
         m_slideOffset = height + marginBottom;
 
-        int targetX = workArea.X + (workArea.Width - width) / 2;
-        int targetY = workArea.Y + workArea.Height - height - marginBottom;
+        int workW = mi.rcWork.right - mi.rcWork.left;
+        int targetX = mi.rcWork.left + (workW - width) / 2;
+        int targetY = mi.rcWork.bottom - height - marginBottom;
 
         // Place right behind the main display's taskbar in topmost Z-order so it emerges from under it
         HWND hInsertAfter = HWND_TOPMOST;
