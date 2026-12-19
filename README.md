@@ -130,7 +130,7 @@ ClickDarkMode supports deterministic command-line switches for scripting, automa
   - **Windows 11 SDK** (10.0.26100.0 or higher)
   - **MSVC v143/v145 - VS 2022 C++ ARM64 build tools** (optional, for ARM64 builds)
 - Optional: NuGet CLI (`winget install Microsoft.NuGet`, or `nuget.exe` in the repo root / `PATH`) for CLI builds — `nuget.exe` and `packages/` are not included in the repository
-- Optional: .NET SDK / WiX Toolset v5 (if creating MSI installers; `build-installer.bat` can install WiX v5.0.2 automatically)
+- Optional: .NET SDK / WiX Toolset v7 (if creating MSI installers; `build-installer.bat` can install WiX v7.0.1 automatically; requires accepting the OSMF EULA via `wix eula accept wix7`)
 
 ---
 
@@ -235,8 +235,8 @@ Use the included batch scripts (after building the target architecture, or let `
 
 This generates `bin\ClickDarkMode-<version>-<arch>-portable.zip` with `portable.txt`, `lang\`, icons, `LICENSE`, and `README.md` included.
 
-### 2. MSI Installer (WiX Toolset v5)
-Use the included batch scripts (which automatically run an incremental build, install WiX v5.0.2 / extensions if missing, and build the MSI):
+### 2. MSI Installer (WiX Toolset v7)
+Use the included batch scripts (which automatically run an incremental build, install WiX v7.0.1 / extensions if missing, and build the MSI; first-time users must review https://wixtoolset.org/osmf/ and run `wix eula accept wix7`):
 - **x64 (default):**
   ```cmd
   build-installer.bat

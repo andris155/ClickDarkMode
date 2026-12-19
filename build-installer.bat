@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 echo ===================================================
-echo Building ClickDarkMode MSI Installer (WiX v5)
+echo Building ClickDarkMode MSI Installer (WiX v7)
 echo ===================================================
 echo.
 
@@ -12,6 +12,7 @@ cd /d "%~dp0"
 set "ARCH=x64"
 set "NO_PAUSE=0"
 set "VERSION="
+set "WIX_VERSION=7.0.1"
 set "BUILD_ERR=0"
 
 :: Read version (major.minor.patch) from VERSION file
@@ -68,8 +69,8 @@ exit /b 0
 :: Check if WiX is installed
 where wix >nul 2>&1
 if %ERRORLEVEL% neq 0 (
-    echo [INFO] WiX CLI tool not found. Installing WiX v5.0.2 via dotnet tool...
-    dotnet tool install --global wix --version 5.0.2
+    echo [INFO] WiX CLI tool not found. Installing WiX v%WIX_VERSION% via dotnet tool...
+    dotnet tool install --global wix --version %WIX_VERSION%
     if %ERRORLEVEL% neq 0 (
         echo [ERROR] Failed to install WiX toolset. Please ensure .NET SDK is installed.
         if "%NO_PAUSE%"=="0" pause
@@ -77,18 +78,37 @@ if %ERRORLEVEL% neq 0 (
     )
 )
 
-:: Ensure extensions are present (only install if missing)
-wix extension list -g 2>nul | findstr /i "WixToolset.UI.wixext" >nul
+:: Check that the WiX v7 OSMF EULA has been accepted
+wix extension list -g >nul 2>&1
 if %ERRORLEVEL% neq 0 (
-    echo Installing WixToolset.UI.wixext...
-    wix extension add WixToolset.UI.wixext/5.0.2 -g
-    if !ERRORLEVEL! neq 0 exit /b !ERRORLEVEL!
+    wix extension list -g 2>&1 | findstr /i "WIX7015" >nul
+    if !ERRORLEVEL! equ 0 (
+        echo [ERROR] WiX Toolset v7 requires accepting the OSMF EULA.
+        echo         Review https://wixtoolset.org/osmf/ and run:
+        echo           wix eula accept wix7
+        if "%NO_PAUSE%"=="0" pause
+        exit /b 1
+    )
 )
-wix extension list -g 2>nul | findstr /i "WixToolset.Util.wixext" >nul
+
+:: Ensure extensions matching WIX_VERSION are present
+wix extension list -g 2>nul | findstr /i "WixToolset.UI.wixext" | findstr /i "%WIX_VERSION%" >nul
 if %ERRORLEVEL% neq 0 (
-    echo Installing WixToolset.Util.wixext...
-    wix extension add WixToolset.Util.wixext/5.0.2 -g
-    if !ERRORLEVEL! neq 0 exit /b !ERRORLEVEL!
+    echo Installing WixToolset.UI.wixext/%WIX_VERSION%...
+    wix extension add WixToolset.UI.wixext/%WIX_VERSION% -g
+    if !ERRORLEVEL! neq 0 (
+        if "%NO_PAUSE%"=="0" pause
+        exit /b !ERRORLEVEL!
+    )
+)
+wix extension list -g 2>nul | findstr /i "WixToolset.Util.wixext" | findstr /i "%WIX_VERSION%" >nul
+if %ERRORLEVEL% neq 0 (
+    echo Installing WixToolset.Util.wixext/%WIX_VERSION%...
+    wix extension add WixToolset.Util.wixext/%WIX_VERSION% -g
+    if !ERRORLEVEL! neq 0 (
+        if "%NO_PAUSE%"=="0" pause
+        exit /b !ERRORLEVEL!
+    )
 )
 
 :: Build requested architecture
@@ -137,8 +157,8 @@ if not exist "%SOURCE_DIR%\ClickDarkMode.exe" (
 
 wix build "%~dp0installer\Package.wxs" ^
     -arch %LOWER_ARCH% ^
-    -ext WixToolset.UI.wixext ^
-    -ext WixToolset.Util.wixext ^
+    -ext WixToolset.UI.wixext/%WIX_VERSION% ^
+    -ext WixToolset.Util.wixext/%WIX_VERSION% ^
     -d ProjectDir="%~dp0." ^
     -d SourceDir="%SOURCE_DIR%" ^
     -d Version="%VERSION%" ^
