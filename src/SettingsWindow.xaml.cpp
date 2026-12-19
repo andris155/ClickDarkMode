@@ -971,8 +971,6 @@ namespace winrt::ThemeSwitcherApp::implementation
                 { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catGen, L"osd banner duration timeout hide time display lebegÅ‘ eltÅ±nÃ©si idÅ‘", L"General", OsdTimeoutSlider() },
                 { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catGen, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fÃ³kuszsegÃ©d elrejtÃ©s banner", L"General", OsdDndToggle() },
                 { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animÃ¡ciÃ³ csÃºszÃ¡s megjelenÃ­tÃ©s", L"General", OsdAnimationToggle() },
-                { g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"), catGen, L"battery power unplugged dark mode akkumulÃ¡tor tÃ¶ltÅ‘ sÃ¶tÃ©t mÃ³d", L"General", DarkOnBatteryToggle() },
-                { g_Loc.Get(L"Gen_DarkOnEnergySaver", L"Dark mode on energy saver"), catGen, L"energy saver battery saver power saving dark mode energiatakarÃ©kos akkukÃ­mÃ©lÅ‘ sÃ¶tÃ©t mÃ³d", L"General", DarkOnEnergySaverToggle() },
                 { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indítás indulás", L"General", StartupToggle() },
                 { g_Loc.Get(L"Gen_ImportSettings", L"Import"), catGen, L"import restore backup load config settings ini importálás visszaállítás biztonsági mentés betöltés beállítások", L"General", ImportSettingsButton() },
                 { g_Loc.Get(L"Gen_ExportSettings", L"Export"), catGen, L"export backup save config settings ini exportálás mentés biztonsági mentés beállítások", L"General", ExportSettingsButton() },
@@ -1007,6 +1005,8 @@ namespace winrt::ThemeSwitcherApp::implementation
                 { g_Loc.Get(L"Schedule_LongitudeTitle", L"Longitude"), catSchedule, L"longitude hosszÃºsÃ¡g coordinates koordinÃ¡tÃ¡k", L"Schedule", LongitudeNumberBox() },
                 { g_Loc.Get(L"Schedule_SunriseOffsetTitle", L"Sunrise Offset (minutes)"), catSchedule, L"sunrise napkelte offset eltolÃ¡s perc minutes", L"Schedule", SunriseOffsetNumberBox() },
                 { g_Loc.Get(L"Schedule_SunsetOffsetTitle", L"Sunset Offset (minutes)"), catSchedule, L"sunset napnyugta offset eltolÃ¡s perc minutes", L"Schedule", SunsetOffsetNumberBox() },
+                { g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"), catSchedule, L"battery power unplugged dark mode akkumulÃ¡tor tÃ¶ltÅ‘ sÃ¶tÃ©t mÃ³d", L"Schedule", DarkOnBatteryToggle() },
+                { g_Loc.Get(L"Gen_DarkOnEnergySaver", L"Dark mode on energy saver"), catSchedule, L"energy saver battery saver power saving dark mode energiatakarÃ©kos akkukÃ­mÃ©lÅ‘ sÃ¶tÃ©t mÃ³d", L"Schedule", DarkOnEnergySaverToggle() },
 
                 // About
                 { g_Loc.Get(L"About_HeaderTitle", L"About ClickDarkMode"), catAbout, L"about version license mit info nÃ©vjegy verziÃ³ licenc", L"About", AboutPanel() }
