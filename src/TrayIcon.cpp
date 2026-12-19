@@ -808,7 +808,7 @@ void ShowBalloonNotification(const std::wstring& title, const std::wstring& mess
     nid.hWnd = s_hOwnerWnd;
     nid.uID = 1;
     nid.uFlags = NIF_INFO;
-    nid.dwInfoFlags = NIIF_INFO;
+    nid.dwInfoFlags = NIIF_NONE;
     StringCchCopyW(nid.szInfoTitle, ARRAYSIZE(nid.szInfoTitle), title.c_str());
     StringCchCopyW(nid.szInfo, ARRAYSIZE(nid.szInfo), message.c_str());
     Shell_NotifyIconW(NIM_MODIFY, &nid);
