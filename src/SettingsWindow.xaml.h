@@ -2,6 +2,7 @@
 
 #include "SettingsWindow.g.h"
 #include "SettingsWindow.xaml.g.h"
+#include "UpdateManager.h"
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 
@@ -13,6 +14,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         ~SettingsWindow();
 
         void ShowWindow();
+        void ShowAboutPage();
         void HideWindow();
         void LoadSettingsToUI();
         void ApplyTheme();
@@ -59,6 +61,9 @@ namespace winrt::ThemeSwitcherApp::implementation
         void EnsureTrayTabLoaded();
         void EnsureScheduleTabLoaded();
         void EnsureAboutTabLoaded();
+        void StartUpdateCheck(bool userInitiated);
+        void ShowUpdateAvailableUI(const UpdateManager::ReleaseInfo& release);
+        void StartUpdateDownloadAndInstall();
 
         void SyncTargetSelection();
 
@@ -82,6 +87,10 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool m_trayTabLoaded{ false };
         bool m_scheduleTabLoaded{ false };
         bool m_aboutTabLoaded{ false };
+        bool m_updateCheckInProgress{ false };
+        bool m_updateDownloadInProgress{ false };
+        bool m_hasAvailableUpdate{ false };
+        UpdateManager::ReleaseInfo m_availableUpdate;
         std::wstring m_lastNavTag{ L"General" };
         std::wstring m_lastSearchQuery;
         bool m_isShowingSearchResults{ false };
@@ -104,5 +113,6 @@ namespace winrt::ThemeSwitcherApp::factory_implementation
 
 void InitSettingsWindow(bool show);
 void ShowSettingsWindow();
+void ShowSettingsAboutPage();
 void CloseSettingsWindow();
 void OnSettingsThemeChanged();

@@ -13,6 +13,7 @@ void Remove();
 void SyncUI();
 void ShowContextMenu();
 void CloseTrayMenu();
+void ShowBalloonNotification(const std::wstring& title, const std::wstring& message);
 void HandleTrayMessage(WPARAM wParam, LPARAM lParam);
 
 struct PickedIconResult {

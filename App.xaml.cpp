@@ -24,6 +24,7 @@
 #include "OverlayWindow.h"
 #include "ThemeHelper.h"
 #include "ScheduleManager.h"
+#include "UpdateManager.h"
 #include "resource.h"
 
 #include <strsafe.h>
@@ -43,6 +44,7 @@ static winrt::event_token s_displayStatusToken{};
 static winrt::event_token s_suspendStatusToken{};
 static bool s_powerManagerSubscribed = false;
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_gpuResetTimer{ nullptr };
+static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_autoUpdateTimer{ nullptr };
 
 static const wchar_t* MAIN_WND_CLASS = L"ClickDarkMode_MessageWndClass";
 static HWND g_hMainWnd = NULL;
@@ -303,6 +305,11 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 try { s_gpuResetTimer.Stop(); } catch (...) {}
                 s_gpuResetTimer = nullptr;
             }
+            if (s_autoUpdateTimer)
+            {
+                try { s_autoUpdateTimer.Stop(); } catch (...) {}
+                s_autoUpdateTimer = nullptr;
+            }
             UnsubscribePowerManager();
             if (s_uiColorChangedSubscribed && s_uiSettings)
             {
@@ -368,6 +375,11 @@ void ExitApp()
     {
         try { s_gpuResetTimer.Stop(); } catch (...) {}
         s_gpuResetTimer = nullptr;
+    }
+    if (s_autoUpdateTimer)
+    {
+        try { s_autoUpdateTimer.Stop(); } catch (...) {}
+        s_autoUpdateTimer = nullptr;
     }
     if (g_hMainWnd)
     {
@@ -558,6 +570,54 @@ namespace winrt::ThemeSwitcherApp::implementation
             else if (toggleImmediate)
             {
                 ThemeManager::Toggle(false, noOsd);
+            }
+
+            if (UpdateManager::ShouldAutoCheckNow())
+            {
+                auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+                if (dq)
+                {
+                    s_autoUpdateTimer = dq.CreateTimer();
+                    s_autoUpdateTimer.Interval(std::chrono::seconds(15));
+                    s_autoUpdateTimer.IsRepeating(false);
+                    s_autoUpdateTimer.Tick([dq](auto&&, auto&&)
+                    {
+                        if (s_autoUpdateTimer)
+                        {
+                            try { s_autoUpdateTimer.Stop(); } catch (...) {}
+                            s_autoUpdateTimer = nullptr;
+                        }
+                        if (!UpdateManager::ShouldAutoCheckNow()) return;
+                        UpdateManager::CheckForUpdatesAsync([dq](UpdateManager::CheckResult res)
+                        {
+                            dq.TryEnqueue([res = std::move(res)]()
+                            {
+                                if (res.status == UpdateManager::CheckStatus::UpdateAvailable)
+                                {
+                                    g_Settings.lastUpdateCheckUnix = UpdateManager::GetCurrentUnixTime();
+                                    g_Settings.Save();
+                                    if (!g_Settings.skippedUpdateVersion.empty() &&
+                                        _wcsicmp(g_Settings.skippedUpdateVersion.c_str(), res.release.version.c_str()) == 0)
+                                    {
+                                        return;
+                                    }
+                                    UpdateManager::SetPendingBackgroundUpdate(res.release);
+                                    std::wstring title = g_Loc.Get(L"Update_TrayTitle", L"ClickDarkMode update available");
+                                    std::wstring msgTmpl = g_Loc.Get(L"Update_TrayMessage", L"Version v%s is available on GitHub Releases. Click to open About.");
+                                    wchar_t msgBuf[256] = {};
+                                    swprintf_s(msgBuf, msgTmpl.c_str(), res.release.version.c_str());
+                                    TrayIcon::ShowBalloonNotification(title, msgBuf);
+                                }
+                                else if (res.status == UpdateManager::CheckStatus::UpToDate)
+                                {
+                                    g_Settings.lastUpdateCheckUnix = UpdateManager::GetCurrentUnixTime();
+                                    g_Settings.Save();
+                                }
+                            });
+                        });
+                    });
+                    s_autoUpdateTimer.Start();
+                }
             }
         }
         catch (...)

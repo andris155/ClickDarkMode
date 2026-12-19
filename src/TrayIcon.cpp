@@ -800,10 +800,28 @@ void CloseTrayMenu() {
     } catch (...) {}
 }
 
+void ShowBalloonNotification(const std::wstring& title, const std::wstring& message) {
+    if (!s_isInstalled || !s_hOwnerWnd) return;
+
+    NOTIFYICONDATAW nid = {};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = s_hOwnerWnd;
+    nid.uID = 1;
+    nid.uFlags = NIF_INFO;
+    nid.dwInfoFlags = NIIF_INFO;
+    StringCchCopyW(nid.szInfoTitle, ARRAYSIZE(nid.szInfoTitle), title.c_str());
+    StringCchCopyW(nid.szInfo, ARRAYSIZE(nid.szInfo), message.c_str());
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
 void HandleTrayMessage(WPARAM, LPARAM lParam) {
     UINT msg = LOWORD(lParam);
 
     switch (msg) {
+        case NIN_BALLOONUSERCLICK:
+            ShowSettingsAboutPage();
+            break;
+
         case WM_LBUTTONUP:
         case NIN_SELECT:
             ThemeManager::Toggle();

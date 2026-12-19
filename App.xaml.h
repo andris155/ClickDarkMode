@@ -14,6 +14,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
 void InitSettingsWindow(bool show);
 void ShowSettingsWindow();
+void ShowSettingsAboutPage();
 void CloseSettingsWindow();
 void OnSettingsThemeChanged();
 void ExitApp();

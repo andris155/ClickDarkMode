@@ -178,6 +178,9 @@ std::wstring SerializeIni(const AppSettings& s, bool includeState) {
     content += L"DarkOnBattery=" + std::wstring(s.darkOnBattery ? L"1" : L"0") + L"\r\n";
     content += L"DarkOnEnergySaver=" + std::wstring(s.darkOnEnergySaver ? L"1" : L"0") + L"\r\n";
     content += L"StartWithWindows=" + std::wstring(s.startWithWindows ? L"1" : L"0") + L"\r\n";
+    content += L"AutoCheckUpdates=" + std::wstring(s.autoCheckUpdates ? L"1" : L"0") + L"\r\n";
+    content += L"LastUpdateCheck=" + std::to_wstring(s.lastUpdateCheckUnix) + L"\r\n";
+    content += L"SkippedUpdateVersion=" + s.skippedUpdateVersion + L"\r\n";
     content += L"\r\n[Schedule]\r\n";
     content += L"Mode=" + std::to_wstring(s.scheduleMode) + L"\r\n";
     content += L"SunSource=" + std::to_wstring(s.scheduleSunSource) + L"\r\n";
@@ -286,6 +289,19 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState)
     s.darkOnBattery = (GetPrivateProfileIntW(L"Settings", L"DarkOnBattery", 0, ini.c_str()) == 1);
     s.darkOnEnergySaver = (GetPrivateProfileIntW(L"Settings", L"DarkOnEnergySaver", 0, ini.c_str()) == 1);
 
+    // Auto Updater
+    s.autoCheckUpdates = (GetPrivateProfileIntW(L"Settings", L"AutoCheckUpdates", 1, ini.c_str()) != 0);
+    {
+        wchar_t lastCheckBuf[64] = { 0 };
+        GetPrivateProfileStringW(L"Settings", L"LastUpdateCheck", L"0", lastCheckBuf, 64, ini.c_str());
+        wchar_t* endPtr = nullptr;
+        long long parsed = _wcstoi64(lastCheckBuf, &endPtr, 10);
+        s.lastUpdateCheckUnix = (endPtr != lastCheckBuf && parsed > 0) ? parsed : 0;
+    }
+    buf[0] = L'\0';
+    GetPrivateProfileStringW(L"Settings", L"SkippedUpdateVersion", L"", buf, MAX_PATH, ini.c_str());
+    s.skippedUpdateVersion = buf;
+
     // Schedule Settings
     s.scheduleMode = (int)GetPrivateProfileIntW(L"Schedule", L"Mode", 0, ini.c_str());
     if (s.scheduleMode < 0 || s.scheduleMode > 2) s.scheduleMode = 0;
@@ -353,6 +369,7 @@ bool WriteUtf16File(const std::wstring& path, const std::wstring& content) {
 } // namespace
 
 void AppSettings::ResetToDefaults() {
+    std::wstring savedCliSimVersionOverride = cliSimulateVersionOverride;
     language = L"default";
     appTheme = 0;
     trayMenuTheme = 0;
@@ -392,6 +409,10 @@ void AppSettings::ResetToDefaults() {
     scheduleSunsetOffset = 0;
     scheduleShowOsd = true;
     scheduleDeferFullscreen = true;
+    autoCheckUpdates = true;
+    lastUpdateCheckUnix = 0;
+    skippedUpdateVersion.clear();
+    cliSimulateVersionOverride = std::move(savedCliSimVersionOverride);
 }
 
 void AppSettings::Load() {

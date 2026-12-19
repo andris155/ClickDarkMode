@@ -2,6 +2,7 @@
 #include "App.xaml.h"
 #include "Settings.h"
 #include "ThemeManager.h"
+#include "UpdateManager.h"
 #include "resource.h"
 #include <winrt/Microsoft.Windows.AppLifecycle.h>
 
@@ -18,6 +19,34 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 
     // Ensure Per-Monitor V2 DPI awareness is active
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+    // Parse optional --simulate-version=X.Y.Z / --simulate-version X.Y.Z for updater testing
+    if (pCmdLine && pCmdLine[0] != L'\0')
+    {
+        std::wstring cmdStr(pCmdLine);
+        std::wstring lower = cmdStr;
+        CharLowerBuffW(&lower[0], static_cast<DWORD>(lower.size()));
+        const wchar_t* keys[] = { L"--simulate-version=", L"--simulate-version " };
+        for (const wchar_t* k : keys)
+        {
+            size_t pos = lower.find(k);
+            if (pos != std::wstring::npos)
+            {
+                size_t valPos = pos + wcslen(k);
+                while (valPos < cmdStr.size() && cmdStr[valPos] == L' ') valPos++;
+                size_t endPos = valPos;
+                while (endPos < cmdStr.size() && cmdStr[endPos] != L' ' && cmdStr[endPos] != L'\t' && cmdStr[endPos] != L'"') endPos++;
+                std::wstring verStr = cmdStr.substr(valPos, endPos - valPos);
+                if (!verStr.empty() && (verStr[0] == L'v' || verStr[0] == L'V')) verStr.erase(0, 1);
+                int maj = 0, min = 0, pat = 0;
+                if (!verStr.empty() && UpdateManager::ParseSemVer(verStr, maj, min, pat))
+                {
+                    g_Settings.cliSimulateVersionOverride = std::to_wstring(maj) + L"." + std::to_wstring(min) + L"." + std::to_wstring(pat);
+                }
+                break;
+            }
+        }
+    }
 
     // Check for help switch
     if (pCmdLine && (wcsstr(pCmdLine, L"--help") || wcsstr(pCmdLine, L"-h") || wcsstr(pCmdLine, L"/?")))

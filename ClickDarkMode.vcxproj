@@ -253,6 +253,7 @@
     <ClInclude Include="src\ThemeHelper.h" />
     <ClInclude Include="src\SolarCalculator.h" />
     <ClInclude Include="src\ScheduleManager.h" />
+    <ClInclude Include="src\UpdateManager.h" />
     <ClInclude Include="resources\resource.h" />
   </ItemGroup>
   <ItemGroup>
@@ -276,6 +277,7 @@
     <ClCompile Include="src\HotkeyManager.cpp" />
     <ClCompile Include="src\TrayIcon.cpp" />
     <ClCompile Include="src\ScheduleManager.cpp" />
+    <ClCompile Include="src\UpdateManager.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="resources\app.rc" />

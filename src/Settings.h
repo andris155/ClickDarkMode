@@ -15,6 +15,12 @@ struct AppSettings {
     bool darkOnBattery = false;       // Switch to dark mode when running on battery only
     bool darkOnEnergySaver = false;   // Switch to dark mode when Energy Saver is enabled
 
+    // Auto Updater (GitHub Releases)
+    bool autoCheckUpdates = true;
+    long long lastUpdateCheckUnix = 0;
+    std::wstring skippedUpdateVersion;
+    std::wstring cliSimulateVersionOverride;
+
     int trayIconMode = 0;             // 0 = Follow Windows (system) [Default], 1 = Custom, 2 = Disabled (program icon)
     bool dualIcons = true;
     std::wstring iconFile = L"sun.ico";
