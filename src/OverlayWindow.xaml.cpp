@@ -411,7 +411,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 RootGrid().UpdateLayout();
             }
-            SetTimer(m_hwnd, IDT_OVERLAY_UNCLOAK, 16, NULL);
+            ScheduleUncloakTimer();
             m_isVisible = true;
             m_animState = g_Settings.osdAnimationEnabled ? AnimState::Showing : AnimState::None;
         }
@@ -464,11 +464,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         ULONGLONG now = GetTickCount64();
         m_hideAfterTick = now + timeout;
-
-        if (m_hwnd)
-        {
-            SetTimer(m_hwnd, IDT_OVERLAY_HIDE, timeout, NULL);
-        }
+        ScheduleHideTimer(timeout);
     }
 
     void OverlayWindow::PreArm(int nextExpectedState, const std::wstring& target)
@@ -583,13 +579,75 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
     }
 
+    void OverlayWindow::EnsureTimersInitialized()
+    {
+        auto dq = this->DispatcherQueue();
+        if (!dq) return;
+
+        if (!m_hideTimer)
+        {
+            m_hideTimer = dq.CreateTimer();
+            m_hideTimer.IsRepeating(false);
+            m_hideTimer.Tick([this](auto&&, auto&&)
+            {
+                ULONGLONG now = GetTickCount64();
+                if (now < m_hideAfterTick)
+                {
+                    int remaining = static_cast<int>(m_hideAfterTick - now);
+                    if (remaining < 30) remaining = 30;
+                    m_hideTimer.Interval(std::chrono::milliseconds(remaining));
+                    m_hideTimer.Start();
+                    return;
+                }
+                HideWindow();
+            });
+        }
+        if (!m_uncloakTimer)
+        {
+            m_uncloakTimer = dq.CreateTimer();
+            m_uncloakTimer.IsRepeating(false);
+            m_uncloakTimer.Interval(std::chrono::milliseconds(16));
+            m_uncloakTimer.Tick([this](auto&&, auto&&)
+            {
+                if (m_hwnd && m_isVisible)
+                {
+                    BOOL cloak = FALSE;
+                    DwmSetWindowAttribute(m_hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+                    if (g_Settings.osdAnimationEnabled)
+                    {
+                        StartShowAnimation();
+                    }
+                }
+            });
+        }
+    }
+
+    void OverlayWindow::ScheduleHideTimer(int timeoutMs)
+    {
+        EnsureTimersInitialized();
+        if (m_hideTimer)
+        {
+            m_hideTimer.Stop();
+            m_hideTimer.Interval(std::chrono::milliseconds(timeoutMs));
+            m_hideTimer.Start();
+        }
+    }
+
+    void OverlayWindow::ScheduleUncloakTimer()
+    {
+        EnsureTimersInitialized();
+        if (m_uncloakTimer)
+        {
+            m_uncloakTimer.Stop();
+            m_uncloakTimer.Interval(std::chrono::milliseconds(16));
+            m_uncloakTimer.Start();
+        }
+    }
+
     void OverlayWindow::FinishHide()
     {
         StopAnimation();
-        if (m_hwnd)
-        {
-            KillTimer(m_hwnd, IDT_OVERLAY_UNCLOAK);
-        }
+        if (m_uncloakTimer) m_uncloakTimer.Stop();
         m_animState = AnimState::None;
         m_isVisible = false;
         m_hideAfterTick = 0;
@@ -609,11 +667,8 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void OverlayWindow::HideWindow()
     {
-        if (m_hwnd)
-        {
-            KillTimer(m_hwnd, IDT_OVERLAY_HIDE);
-            KillTimer(m_hwnd, IDT_OVERLAY_UNCLOAK);
-        }
+        if (m_hideTimer) m_hideTimer.Stop();
+        if (m_uncloakTimer) m_uncloakTimer.Stop();
 
         if (m_isVisible)
         {
@@ -631,12 +686,12 @@ namespace winrt::ThemeSwitcherApp::implementation
     void OverlayWindow::DestroyWindow()
     {
         StopAnimation();
+        if (m_hideTimer) m_hideTimer.Stop();
+        if (m_uncloakTimer) m_uncloakTimer.Stop();
         HWND h = m_hwnd;
         m_hwnd = NULL;
         if (h)
         {
-            KillTimer(h, IDT_OVERLAY_HIDE);
-            KillTimer(h, IDT_OVERLAY_UNCLOAK);
             RemoveWindowSubclass(h, SubclassProc, 3);
             ::ShowWindow(h, SW_HIDE);
         }
@@ -670,38 +725,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         if (uMsg == WM_NCHITTEST)
         {
             return HTTRANSPARENT; // Click-through overlay
-        }
-
-        if (uMsg == WM_TIMER)
-        {
-            if (wParam == IDT_OVERLAY_HIDE)
-            {
-                ULONGLONG now = GetTickCount64();
-                if (now < pThis->m_hideAfterTick)
-                {
-                    UINT remaining = (UINT)(pThis->m_hideAfterTick - now);
-                    if (remaining < 30) remaining = 30;
-                    SetTimer(hWnd, IDT_OVERLAY_HIDE, remaining, NULL);
-                    return 0;
-                }
-                KillTimer(hWnd, IDT_OVERLAY_HIDE);
-                pThis->HideWindow();
-                return 0;
-            }
-            else if (wParam == IDT_OVERLAY_UNCLOAK)
-            {
-                KillTimer(hWnd, IDT_OVERLAY_UNCLOAK);
-                if (pThis->m_isVisible)
-                {
-                    BOOL cloak = FALSE;
-                    DwmSetWindowAttribute(hWnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
-                    if (g_Settings.osdAnimationEnabled)
-                    {
-                        pThis->StartShowAnimation();
-                    }
-                }
-                return 0;
-            }
         }
 
         if (uMsg == WM_DPICHANGED && !pThis->m_isVisible)

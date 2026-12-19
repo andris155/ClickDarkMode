@@ -24,7 +24,9 @@
 #include <microsoft.ui.xaml.window.h>
 #include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
+#include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Microsoft.UI.Interop.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.Storage.Streams.h>
@@ -369,7 +371,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 GetMonitorInfoW(hMon, &mi);
                 int screenW = mi.rcWork.right - mi.rcWork.left;
                 int screenH = mi.rcWork.bottom - mi.rcWork.top;
-                int minW = MulDiv(600, dpi, 96);
+                int minW = MulDiv(640, dpi, 96);
                 int minH = MulDiv(500, dpi, 96);
 
                 if (g_Settings.settingsWindowHasPlacement &&
@@ -423,9 +425,19 @@ namespace winrt::ThemeSwitcherApp::implementation
                     m_appWindow.MoveAndResize({ x, y, width, height });
                 }
 
+                // Workaround for WinUI issue #9934:
+                // https://github.com/microsoft/microsoft-ui-xaml/issues/9934
+                if (auto presenter = m_appWindow.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
+                {
+                    m_windowPresenter = presenter;
+                    m_currentWindowState = m_windowPresenter.State();
+                    AdjustNavigationViewMargin(true);
+                }
+
                 m_appWindow.Changed([this](Microsoft::UI::Windowing::AppWindow const& sender, Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
                 {
                     if (m_isClosing) return;
+                    AdjustNavigationViewMargin();
                     if (!args.DidPositionChange() && !args.DidSizeChange()) return;
                     if (auto presenter = sender.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
                     {
@@ -490,16 +502,146 @@ namespace winrt::ThemeSwitcherApp::implementation
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
 
+        if (m_appWindow && m_appWindow.TitleBar())
+        {
+            try
+            {
+                m_appWindow.TitleBar().PreferredHeightOption(Microsoft::UI::Windowing::TitleBarHeightOption::Tall);
+            }
+            catch (...)
+            {
+            }
+        }
+
+        RootGrid().ActualThemeChanged([this](auto&&, auto&&)
+        {
+            UpdateTitleBarButtons(RootGrid().ActualTheme() == ElementTheme::Dark);
+        });
+        RootGrid().Loaded([this](auto&&, auto&&)
+        {
+            UpdateTitleBarButtons(RootGrid().ActualTheme() == ElementTheme::Dark);
+        });
+        RootGrid().PointerPressed([this](auto&&, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e)
+        {
+            auto props = e.GetCurrentPoint(nullptr).Properties();
+            if (props.IsXButton1Pressed())
+            {
+                if (m_isShowingSearchResults)
+                {
+                    ExitSearchResults();
+                    e.Handled(true);
+                }
+            }
+        });
+
+        NavView().DisplayModeChanged([this](winrt::Microsoft::UI::Xaml::Controls::NavigationView const& sender, auto&&)
+        {
+            AppTitleBar().IsPaneToggleButtonVisible(
+                sender.PaneDisplayMode() != winrt::Microsoft::UI::Xaml::Controls::NavigationViewPaneDisplayMode::Top);
+        });
+        NavView().RegisterPropertyChangedCallback(
+            winrt::Microsoft::UI::Xaml::Controls::NavigationView::IsPaneOpenProperty(),
+            [](winrt::Microsoft::UI::Xaml::DependencyObject const& sender, winrt::Microsoft::UI::Xaml::DependencyProperty const&)
+            {
+                auto navView = sender.try_as<winrt::Microsoft::UI::Xaml::Controls::NavigationView>();
+                if (!navView) return;
+
+                auto peer = winrt::Microsoft::UI::Xaml::Automation::Peers::FrameworkElementAutomationPeer::FromElement(navView);
+                if (!peer)
+                {
+                    peer = winrt::Microsoft::UI::Xaml::Automation::Peers::FrameworkElementAutomationPeer::CreatePeerForElement(navView);
+                }
+                if (!peer) return;
+
+                auto announcement = navView.IsPaneOpen()
+                    ? g_Loc.Get(L"Nav_PaneOpened", L"Navigation Pane Opened")
+                    : g_Loc.Get(L"Nav_PaneClosed", L"Navigation Pane Closed");
+                peer.RaiseNotificationEvent(
+                    winrt::Microsoft::UI::Xaml::Automation::Peers::AutomationNotificationKind::ActionCompleted,
+                    winrt::Microsoft::UI::Xaml::Automation::Peers::AutomationNotificationProcessing::ImportantMostRecent,
+                    announcement,
+                    L"NavigationViewPaneIsOpenChangeNotificationId");
+            });
+
         AppTitleBar().PaneToggleRequested([this](auto&&, auto&&)
         {
             NavView().IsPaneOpen(!NavView().IsPaneOpen());
         });
 
+        AppTitleBar().BackRequested([this](auto&&, auto&&)
+        {
+            if (m_isShowingSearchResults)
+            {
+                ExitSearchResults();
+            }
+        });
+
         SettingsSearchCtrlFAccelerator().Invoked([this](auto&&, winrt::Microsoft::UI::Xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
         {
-            SettingsSearchBox().Focus(winrt::Microsoft::UI::Xaml::FocusState::Keyboard);
+            SettingsSearchBox().Focus(winrt::Microsoft::UI::Xaml::FocusState::Programmatic);
             args.Handled(true);
         });
+    }
+
+    // Adjusts the NavigationView margin based on the window state
+    // to fix the gap between the caption buttons and the NavigationView.
+    void SettingsWindow::AdjustNavigationViewMargin(bool force)
+    {
+        if (!m_windowPresenter || !NavView()) return;
+        auto state = m_windowPresenter.State();
+        if (state == m_currentWindowState && !force) return;
+
+        NavView().Margin(state == Microsoft::UI::Windowing::OverlappedPresenterState::Maximized
+            ? winrt::Microsoft::UI::Xaml::Thickness{ 0, -1, 0, 0 }
+            : winrt::Microsoft::UI::Xaml::Thickness{ 0, -2, 0, 0 });
+        m_currentWindowState = state;
+    }
+
+    void SettingsWindow::SetBackButtonUsable(bool usable)
+    {
+        AppTitleBar().IsBackButtonEnabled(usable);
+        AppTitleBar().IsBackButtonVisible(usable);
+    }
+
+    void SettingsWindow::ExitSearchResults()
+    {
+        if (!m_isShowingSearchResults) return;
+        m_isShowingSearchResults = false;
+
+        auto children = SubmenuContainer().Children();
+        children.Clear();
+
+        if (m_lastNavTag == L"Tray")
+        {
+            EnsureTrayTabLoaded();
+            m_trayPanel.Visibility(Visibility::Visible);
+            children.Append(m_trayPanel);
+        }
+        else if (m_lastNavTag == L"Shortcuts")
+        {
+            m_shortcutsPanel.Visibility(Visibility::Visible);
+            children.Append(m_shortcutsPanel);
+        }
+        else if (m_lastNavTag == L"Schedule")
+        {
+            EnsureScheduleTabLoaded();
+            m_schedulePanel.Visibility(Visibility::Visible);
+            children.Append(m_schedulePanel);
+            UpdateSunPreview();
+        }
+        else if (m_lastNavTag == L"About")
+        {
+            EnsureAboutTabLoaded();
+            m_aboutPanel.Visibility(Visibility::Visible);
+            children.Append(m_aboutPanel);
+        }
+        else
+        {
+            m_generalPanel.Visibility(Visibility::Visible);
+            children.Append(m_generalPanel);
+        }
+
+        SetBackButtonUsable(false);
     }
 
     void SettingsWindow::SetupBackdrop()
@@ -689,6 +831,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         m_shortcutsPanel = ShortcutsPanel();
         m_schedulePanel = SchedulePanel();
         m_aboutPanel = AboutPanel();
+        m_searchResultsPanel = SearchResultsPanel();
 
         auto initialChildren = SubmenuContainer().Children();
         initialChildren.Clear();
@@ -704,6 +847,9 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             auto children = SubmenuContainer().Children();
             children.Clear();
+            m_isShowingSearchResults = false;
+            m_lastNavTag = tag.c_str();
+            SetBackButtonUsable(false);
 
             if (tag == L"General")
             {
@@ -817,6 +963,12 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         auto navigateToEntry = [this](const SettingSearchEntry& entry)
         {
+            if (m_isShowingSearchResults)
+            {
+                m_lastNavTag = entry.navTag;
+                ExitSearchResults();
+            }
+
             if (entry.navTag == L"General") NavView().SelectedItem(NavItemGeneral());
             else if (entry.navTag == L"Tray") NavView().SelectedItem(NavItemTray());
             else if (entry.navTag == L"Shortcuts") NavView().SelectedItem(NavItemShortcuts());
@@ -846,37 +998,80 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
         };
 
-        SettingsSearchBox().GettingFocus([](winrt::Microsoft::UI::Xaml::UIElement const&, winrt::Microsoft::UI::Xaml::Input::GettingFocusEventArgs const& args)
+        auto matchesQueryTokens = [](const std::wstring& text, const std::vector<std::wstring>& tokens) -> bool
         {
-            if (args.FocusState() == winrt::Microsoft::UI::Xaml::FocusState::Programmatic)
+            for (const auto& token : tokens)
             {
-                args.Cancel(true);
+                if (text.find(token) == std::wstring::npos) return false;
             }
-        });
+            return true;
+        };
 
-        SettingsSearchBox().TextChanged([this, buildSearchEntries, toLower](AutoSuggestBox const& sender, AutoSuggestBoxTextChangedEventArgs const& args)
+        auto splitQueryTokens = [&toLower](const std::wstring& raw) -> std::vector<std::wstring>
+        {
+            std::vector<std::wstring> tokens;
+            std::wstring lower = toLower(raw);
+            size_t pos = 0;
+            while (pos < lower.size())
+            {
+                size_t next = lower.find(L' ', pos);
+                std::wstring token = (next == std::wstring::npos)
+                    ? lower.substr(pos)
+                    : lower.substr(pos, next - pos);
+                if (!token.empty())
+                {
+                    tokens.push_back(token);
+                }
+                if (next == std::wstring::npos) break;
+                pos = next + 1;
+            }
+            return tokens;
+        };
+
+        SettingsSearchBox().TextChanged([buildSearchEntries, toLower, splitQueryTokens, matchesQueryTokens](AutoSuggestBox const& sender, AutoSuggestBoxTextChangedEventArgs const& args)
         {
             if (args.Reason() != AutoSuggestionBoxTextChangeReason::UserInput) return;
 
-            std::wstring query = toLower(sender.Text().c_str());
-            if (query.empty())
+            std::wstring rawQuery = sender.Text().c_str();
+            std::wstring queryLower = toLower(rawQuery);
+            auto tokens = splitQueryTokens(rawQuery);
+            if (tokens.empty())
             {
                 sender.ItemsSource(nullptr);
                 return;
             }
 
             auto entries = buildSearchEntries();
-            auto suggestions = winrt::single_threaded_observable_vector<winrt::hstring>();
+            std::vector<SettingSearchEntry> matches;
             for (const auto& entry : entries)
             {
+                // Check for every word entered (separated by space) in title, category, or search keywords
                 std::wstring haystack = toLower(entry.title + L" " + entry.category + L" " + entry.keywords);
-                if (haystack.find(query) != std::wstring::npos)
+                if (matchesQueryTokens(haystack, tokens))
+                {
+                    matches.push_back(entry);
+                }
+            }
+
+            auto suggestions = winrt::single_threaded_observable_vector<winrt::hstring>();
+            if (!matches.empty())
+            {
+                std::sort(matches.begin(), matches.end(), [&toLower, &queryLower](const SettingSearchEntry& a, const SettingSearchEntry& b)
+                {
+                    std::wstring aTitle = toLower(a.title);
+                    std::wstring bTitle = toLower(b.title);
+                    bool aStarts = aTitle.rfind(queryLower, 0) == 0;
+                    bool bStarts = bTitle.rfind(queryLower, 0) == 0;
+                    if (aStarts != bStarts) return aStarts;
+                    return aTitle < bTitle;
+                });
+
+                for (const auto& entry : matches)
                 {
                     suggestions.Append(winrt::hstring(entry.title + L"  (" + entry.category + L")"));
                 }
             }
-
-            if (suggestions.Size() == 0)
+            else
             {
                 suggestions.Append(winrt::hstring(g_Loc.Get(L"Search_NoResults", L"No results found")));
             }
@@ -903,12 +1098,16 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
         });
 
-        SettingsSearchBox().QuerySubmitted([buildSearchEntries, toLower, navigateToEntry](AutoSuggestBox const& sender, AutoSuggestBoxQuerySubmittedEventArgs const& args)
+        SettingsSearchBox().QuerySubmitted([this, buildSearchEntries, toLower, splitQueryTokens, matchesQueryTokens, navigateToEntry](AutoSuggestBox const& sender, AutoSuggestBoxQuerySubmittedEventArgs const& args)
         {
             auto entries = buildSearchEntries();
             std::wstring chosenStr = winrt::unbox_value_or<winrt::hstring>(args.ChosenSuggestion(), L"").c_str();
             if (!chosenStr.empty())
             {
+                if (chosenStr == g_Loc.Get(L"Search_NoResults", L"No results found"))
+                {
+                    return;
+                }
                 for (const auto& entry : entries)
                 {
                     std::wstring label = entry.title + L"  (" + entry.category + L")";
@@ -922,20 +1121,117 @@ namespace winrt::ThemeSwitcherApp::implementation
                 }
             }
 
-            std::wstring query = toLower(args.QueryText().c_str());
-            if (!query.empty())
+            std::wstring rawQuery = args.QueryText().c_str();
+            std::wstring queryLower = toLower(rawQuery);
+            auto tokens = splitQueryTokens(rawQuery);
+            if (!tokens.empty())
             {
+                std::vector<SettingSearchEntry> matches;
                 for (const auto& entry : entries)
                 {
                     std::wstring haystack = toLower(entry.title + L" " + entry.category + L" " + entry.keywords);
-                    if (haystack.find(query) != std::wstring::npos)
+                    if (matchesQueryTokens(haystack, tokens))
                     {
-                        navigateToEntry(entry);
-                        sender.Text(L"");
-                        sender.ItemsSource(nullptr);
-                        return;
+                        matches.push_back(entry);
                     }
                 }
+
+                std::sort(matches.begin(), matches.end(), [&toLower, &queryLower](const SettingSearchEntry& a, const SettingSearchEntry& b)
+                {
+                    std::wstring aTitle = toLower(a.title);
+                    std::wstring bTitle = toLower(b.title);
+                    bool aStarts = aTitle.rfind(queryLower, 0) == 0;
+                    bool bStarts = bTitle.rfind(queryLower, 0) == 0;
+                    if (aStarts != bStarts) return aStarts;
+                    return aTitle < bTitle;
+                });
+
+                m_lastSearchQuery = rawQuery;
+                SearchResultsHeaderTitle().Text(g_Loc.Get(L"SearchResults_Title", L"Search Results"));
+                std::wstring subtitleFmt = g_Loc.Get(L"SearchResults_Subtitle", L"Showing results for \"{0}\"");
+                size_t ph = subtitleFmt.find(L"{0}");
+                if (ph != std::wstring::npos)
+                {
+                    subtitleFmt.replace(ph, 3, rawQuery);
+                }
+                SearchResultsHeaderSubtitle().Text(subtitleFmt);
+
+                auto listChildren = SearchResultsListPanel().Children();
+                listChildren.Clear();
+
+                if (matches.empty())
+                {
+                    SearchResultsEmptyText().Text(g_Loc.Get(L"Search_NoResults", L"No results found"));
+                    SearchResultsEmptyText().Visibility(Visibility::Visible);
+                }
+                else
+                {
+                    SearchResultsEmptyText().Visibility(Visibility::Collapsed);
+                    auto resources = Application::Current().Resources();
+                    auto cardBg = resources.Lookup(winrt::box_value(L"CardBackgroundFillColorDefaultBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
+                    auto cardStroke = resources.Lookup(winrt::box_value(L"CardStrokeColorDefaultBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
+                    auto secondaryBrush = resources.Lookup(winrt::box_value(L"TextFillColorSecondaryBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
+
+                    for (const auto& entry : matches)
+                    {
+                        Button card;
+                        card.HorizontalAlignment(HorizontalAlignment::Stretch);
+                        card.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+                        card.Padding(Thickness{ 16, 12, 16, 12 });
+                        card.CornerRadius(CornerRadius{ 4 });
+                        card.BorderThickness(Thickness{ 1, 1, 1, 1 });
+                        if (cardBg) card.Background(cardBg);
+                        if (cardStroke) card.BorderBrush(cardStroke);
+
+                        Grid grid;
+                        ColumnDefinition col0;
+                        col0.Width(GridLength{ 1, GridUnitType::Star });
+                        ColumnDefinition col1;
+                        col1.Width(GridLength{ 0, GridUnitType::Auto });
+                        grid.ColumnDefinitions().Append(col0);
+                        grid.ColumnDefinitions().Append(col1);
+
+                        StackPanel textStack;
+                        textStack.VerticalAlignment(VerticalAlignment::Center);
+
+                        TextBlock titleText;
+                        titleText.Text(entry.title);
+                        titleText.FontSize(14);
+                        textStack.Children().Append(titleText);
+
+                        TextBlock catText;
+                        catText.Text(entry.category);
+                        catText.FontSize(12);
+                        if (secondaryBrush) catText.Foreground(secondaryBrush);
+                        textStack.Children().Append(catText);
+
+                        Grid::SetColumn(textStack, 0);
+                        grid.Children().Append(textStack);
+
+                        FontIcon chevron;
+                        chevron.Glyph(L"\uE76C");
+                        chevron.FontSize(12);
+                        chevron.VerticalAlignment(VerticalAlignment::Center);
+                        if (secondaryBrush) chevron.Foreground(secondaryBrush);
+                        Grid::SetColumn(chevron, 1);
+                        grid.Children().Append(chevron);
+
+                        card.Content(grid);
+                        card.Click([navigateToEntry, entry](auto&&, auto&&)
+                        {
+                            navigateToEntry(entry);
+                        });
+                        listChildren.Append(card);
+                    }
+                }
+
+                auto children = SubmenuContainer().Children();
+                children.Clear();
+                m_searchResultsPanel.Visibility(Visibility::Visible);
+                children.Append(m_searchResultsPanel);
+                m_isShowingSearchResults = true;
+                SetBackButtonUsable(true);
+                sender.ItemsSource(nullptr);
             }
         });
 
@@ -1638,6 +1934,18 @@ namespace winrt::ThemeSwitcherApp::implementation
         m_appWindow.Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
         if (m_hwnd) SetWindowTextW(m_hwnd, g_Loc.Get(L"App_Title", L"ClickDarkMode").c_str());
         SettingsSearchBox().PlaceholderText(g_Loc.Get(L"Search_Placeholder", L"Search settings"));
+        SearchResultsHeaderTitle().Text(g_Loc.Get(L"SearchResults_Title", L"Search Results"));
+        SearchResultsEmptyText().Text(g_Loc.Get(L"Search_NoResults", L"No results found"));
+        if (m_isShowingSearchResults)
+        {
+            std::wstring subtitleFmt = g_Loc.Get(L"SearchResults_Subtitle", L"Showing results for \"{0}\"");
+            size_t ph = subtitleFmt.find(L"{0}");
+            if (ph != std::wstring::npos)
+            {
+                subtitleFmt.replace(ph, 3, m_lastSearchQuery);
+            }
+            SearchResultsHeaderSubtitle().Text(subtitleFmt);
+        }
 
         NavItemGeneral().Content(winrt::box_value(g_Loc.Get(L"Tab_General", L"General")));
         NavItemTray().Content(winrt::box_value(g_Loc.Get(L"Tab_TrayIcon", L"Tray Icon")));
@@ -2344,7 +2652,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 UINT dpi = GetDpiForWindow(hWnd);
                 if (dpi == 0) dpi = 96;
-                mmi->ptMinTrackSize.x = MulDiv(600, dpi, 96);
+                mmi->ptMinTrackSize.x = MulDiv(640, dpi, 96);
                 mmi->ptMinTrackSize.y = MulDiv(500, dpi, 96);
                 return 0;
             }

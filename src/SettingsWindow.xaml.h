@@ -33,11 +33,14 @@ namespace winrt::ThemeSwitcherApp::implementation
     private:
         void InitializeControls();
         void SetupWindow();
+        void AdjustNavigationViewMargin(bool force = false);
         void UpdateLocalizedStrings();
         void PopulateLanguageList();
         void RefreshComboBoxSelections();
         void UpdatePresetComboBoxSelections();
         void UpdateTitleBarButtons(bool isDark);
+        void SetBackButtonUsable(bool usable);
+        void ExitSearchResults();
 
         void UpdateScheduleVisibility();
         void UpdateSunPreview();
@@ -56,6 +59,8 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         HWND m_hwnd{ nullptr };
         Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
+        Microsoft::UI::Windowing::OverlappedPresenter m_windowPresenter{ nullptr };
+        Microsoft::UI::Windowing::OverlappedPresenterState m_currentWindowState{ Microsoft::UI::Windowing::OverlappedPresenterState::Restored };
         HICON m_hIconBig{ nullptr };
         HICON m_hIconSmall{ nullptr };
 
@@ -67,12 +72,16 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool m_trayTabLoaded{ false };
         bool m_scheduleTabLoaded{ false };
         bool m_aboutTabLoaded{ false };
+        std::wstring m_lastNavTag{ L"General" };
+        std::wstring m_lastSearchQuery;
+        bool m_isShowingSearchResults{ false };
 
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_generalPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_trayPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_shortcutsPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_schedulePanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_aboutPanel{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::StackPanel m_searchResultsPanel{ nullptr };
     };
 }
 

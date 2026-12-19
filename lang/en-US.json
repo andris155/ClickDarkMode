@@ -6,6 +6,10 @@
   "Lang_FollowWindows": "Follow Windows",
   "Search_Placeholder": "Search settings",
   "Search_NoResults": "No results found",
+  "Nav_PaneOpened": "Navigation Pane Opened",
+  "Nav_PaneClosed": "Navigation Pane Closed",
+  "SearchResults_Title": "Search Results",
+  "SearchResults_Subtitle": "Showing results for \"{0}\"",
 
   "Tab_General": "General",
   "Tab_TrayIcon": "Tray Icon",

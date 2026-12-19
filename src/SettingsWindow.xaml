@@ -32,10 +32,10 @@
             </TitleBar.IconSource>
             <TitleBar.Content>
                 <AutoSuggestBox x:Name="SettingsSearchBox"
-                                MaxWidth="540"
-                                MinWidth="230"
+                                MaxWidth="580"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
+                                KeyboardAcceleratorPlacementMode="Hidden"
                                 PlaceholderText="Search settings"
                                 QueryIcon="Find">
                     <AutoSuggestBox.KeyboardAccelerators>
@@ -45,48 +45,38 @@
             </TitleBar.Content>
         </TitleBar>
 
-        <!-- Modern Fluent Navigation with Submenus -->
+        <!-- WinUI Gallery-style NavigationView -->
         <NavigationView x:Name="NavView"
                         Grid.Row="1"
-                        PaneDisplayMode="Auto"
-                        IsPaneToggleButtonVisible="False"
+                        Canvas.ZIndex="0"
                         IsBackButtonVisible="Collapsed"
+                        IsPaneToggleButtonVisible="False"
                         IsSettingsVisible="False"
-                        OpenPaneLength="210"
-                        CompactPaneLength="48"
-                        Background="Transparent">
-            <NavigationView.Resources>
-                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent"/>
-                <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent"/>
-                <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
-                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
-                <Thickness x:Key="NavigationViewContentMargin">0</Thickness>
-                <Thickness x:Key="NavigationViewPageContentMargin">0</Thickness>
-                <Thickness x:Key="NavigationViewContentGridMargin">0</Thickness>
-            </NavigationView.Resources>
+                        IsTabStop="False"
+                        OpenPaneLength="210">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="NavItemGeneral" Content="General" Tag="General" IsSelected="True">
+                <NavigationViewItem x:Name="NavItemGeneral" AutomationProperties.AutomationId="General" Content="General" Tag="General" IsSelected="True">
                     <NavigationViewItem.Icon><FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE713;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="NavItemTray" Content="Tray Icon" Tag="Tray">
+                <NavigationViewItem x:Name="NavItemTray" AutomationProperties.AutomationId="Tray" Content="Tray Icon" Tag="Tray">
                     <NavigationViewItem.Icon><FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE718;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="NavItemShortcuts" Content="Shortcuts" Tag="Shortcuts">
+                <NavigationViewItem x:Name="NavItemShortcuts" AutomationProperties.AutomationId="Shortcuts" Content="Shortcuts" Tag="Shortcuts">
                     <NavigationViewItem.Icon><FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE765;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="NavItemSchedule" Content="Schedule" Tag="Schedule">
+                <NavigationViewItem x:Name="NavItemSchedule" AutomationProperties.AutomationId="Schedule" Content="Schedule" Tag="Schedule">
                     <NavigationViewItem.Icon><FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xEC92;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem x:Name="NavItemAbout" Content="About" Tag="About">
+                <NavigationViewItem x:Name="NavItemAbout" AutomationProperties.AutomationId="About" Content="About" Tag="About">
                     <NavigationViewItem.Icon><FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE946;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
 
             <NavigationView.Content>
-                <ScrollViewer x:Name="SettingsScrollViewer" Padding="24,4,24,0" VerticalScrollBarVisibility="Visible">
+                <ScrollViewer x:Name="SettingsScrollViewer" Padding="24,16,24,0" VerticalScrollBarVisibility="Visible">
                     <Grid HorizontalAlignment="Stretch">
                     <Grid x:Name="SubmenuContainer" MaxWidth="1000" HorizontalAlignment="Stretch" Margin="0,0,0,16">
                         <!-- ========================================== -->
@@ -1179,6 +1169,32 @@
                                 </Grid>
                             </Border>
 
+                        </StackPanel>
+
+                        <!-- ========================================== -->
+                        <!-- SEARCH RESULTS VIEW                        -->
+                        <!-- ========================================== -->
+                        <StackPanel x:Name="SearchResultsPanel" Visibility="Collapsed" Spacing="0">
+                            <Grid Padding="4,4,4,12" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE721;" FontSize="32" VerticalAlignment="Center" Margin="0,0,14,0" Foreground="{ThemeResource AccentAAFillColorDefaultBrush}"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SearchResultsHeaderTitle" Text="Search Results" FontSize="20" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="SearchResultsHeaderSubtitle" Text="" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock x:Name="SearchResultsEmptyText"
+                                       Text="No results found"
+                                       Visibility="Collapsed"
+                                       FontSize="14"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Margin="4,8,4,8"/>
+
+                            <StackPanel x:Name="SearchResultsListPanel" Spacing="4"/>
                         </StackPanel>
 
                     </Grid>
