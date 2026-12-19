@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "SettingsWindow.xaml.h"
 #if __has_include("SettingsWindow.g.cpp")
 #include "SettingsWindow.g.cpp"
@@ -158,7 +158,7 @@ static const std::vector<CityPreset> s_cityPresets = {
     { L"Prague (Czech Republic)", 50.0755, 14.4378 },
     { L"Rome (Italy)", 41.9028, 12.4964 },
     { L"San Francisco (USA)", 37.7749, -122.4194 },
-    { L"São Paulo (Brazil)", -23.5505, -46.6333 },
+    { L"SÃ£o Paulo (Brazil)", -23.5505, -46.6333 },
     { L"Seoul (South Korea)", 37.5665, 126.9780 },
     { L"Singapore", 1.3521, 103.8198 },
     { L"Stockholm (Sweden)", 59.3293, 18.0686 },
@@ -260,6 +260,8 @@ namespace winrt::ThemeSwitcherApp::implementation
     SettingsWindow::~SettingsWindow()
     {
         StopCapture(false);
+        if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
+        FlushPendingSave();
         if (m_hwnd)
         {
             RemoveWindowSubclass(m_hwnd, SubclassProc, 1);
@@ -298,27 +300,6 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             SetWindowSubclass(m_hwnd, SubclassProc, 1, reinterpret_cast<DWORD_PTR>(this));
 
-            HINSTANCE hInst = GetModuleHandleW(NULL);
-            UINT winDpi = GetDpiForWindow(m_hwnd);
-            if (winDpi == 0) winDpi = 96;
-            int cxIcon = GetSystemMetricsForDpi(SM_CXICON, winDpi);
-            int cyIcon = GetSystemMetricsForDpi(SM_CYICON, winDpi);
-            int cxSmIcon = GetSystemMetricsForDpi(SM_CXSMICON, winDpi);
-            int cySmIcon = GetSystemMetricsForDpi(SM_CYSMICON, winDpi);
-            m_hIconBig = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cxIcon, cyIcon, LR_DEFAULTCOLOR);
-            m_hIconSmall = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cxSmIcon, cySmIcon, LR_DEFAULTCOLOR);
-
-            if (m_hIconBig)
-            {
-                SendMessageW(m_hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(m_hIconBig));
-                SetClassLongPtrW(m_hwnd, GCLP_HICON, reinterpret_cast<LONG_PTR>(m_hIconBig));
-            }
-            if (m_hIconSmall)
-            {
-                SendMessageW(m_hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(m_hIconSmall));
-                SetClassLongPtrW(m_hwnd, GCLP_HICONSM, reinterpret_cast<LONG_PTR>(m_hIconSmall));
-            }
-
             auto windowId = Microsoft::UI::GetWindowIdFromWindow(m_hwnd);
             m_appWindow = Microsoft::UI::Windowing::AppWindow::GetFromWindowId(windowId);
 
@@ -351,26 +332,32 @@ namespace winrt::ThemeSwitcherApp::implementation
                     }
                 }
 
-                if (!iconSet && (m_hIconBig || m_hIconSmall))
+                if (!iconSet)
                 {
-                    try
+                    HINSTANCE hInst = GetModuleHandleW(NULL);
+                    UINT winDpi = GetCurrentDpi();
+                    int cxIcon = GetSystemMetricsForDpi(SM_CXICON, winDpi);
+                    int cyIcon = GetSystemMetricsForDpi(SM_CYICON, winDpi);
+                    m_hIconBig = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cxIcon, cyIcon, LR_DEFAULTCOLOR);
+                    if (m_hIconBig)
                     {
-                        HICON hBest = m_hIconBig ? m_hIconBig : m_hIconSmall;
-                        m_appWindow.SetIcon(winrt::Microsoft::UI::GetIconIdFromIcon(hBest));
-                    }
-                    catch (...)
-                    {
+                        try
+                        {
+                            m_appWindow.SetIcon(winrt::Microsoft::UI::GetIconIdFromIcon(m_hIconBig));
+                        }
+                        catch (...)
+                        {
+                        }
                     }
                 }
 
-                UINT dpi = GetDpiForWindow(m_hwnd);
-                if (dpi == 0) dpi = 96;
+                UINT dpi = GetCurrentDpi();
 
-                HMONITOR hMon = MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST);
-                MONITORINFO mi = { sizeof(mi) };
-                GetMonitorInfoW(hMon, &mi);
-                int screenW = mi.rcWork.right - mi.rcWork.left;
-                int screenH = mi.rcWork.bottom - mi.rcWork.top;
+                auto displayArea = Microsoft::UI::Windowing::DisplayArea::GetFromWindowId(
+                    windowId, Microsoft::UI::Windowing::DisplayAreaFallback::Nearest);
+                auto workArea = displayArea.WorkArea();
+                int screenW = workArea.Width;
+                int screenH = workArea.Height;
                 int minW = MulDiv(640, dpi, 96);
                 int minH = MulDiv(500, dpi, 96);
 
@@ -378,22 +365,22 @@ namespace winrt::ThemeSwitcherApp::implementation
                     g_Settings.settingsWindowWidth >= minW &&
                     g_Settings.settingsWindowHeight >= minH)
                 {
-                    RECT savedRc = {
+                    winrt::Windows::Graphics::RectInt32 savedRc = {
                         g_Settings.settingsWindowX,
                         g_Settings.settingsWindowY,
-                        g_Settings.settingsWindowX + g_Settings.settingsWindowWidth,
-                        g_Settings.settingsWindowY + g_Settings.settingsWindowHeight
+                        g_Settings.settingsWindowWidth,
+                        g_Settings.settingsWindowHeight
                     };
-                    HMONITOR hSavedMon = MonitorFromRect(&savedRc, MONITOR_DEFAULTTONEAREST);
-                    MONITORINFO savedMi = { sizeof(savedMi) };
-                    GetMonitorInfoW(hSavedMon, &savedMi);
-                    int monW = savedMi.rcWork.right - savedMi.rcWork.left;
-                    int monH = savedMi.rcWork.bottom - savedMi.rcWork.top;
+                    auto savedArea = Microsoft::UI::Windowing::DisplayArea::GetFromRect(
+                        savedRc, Microsoft::UI::Windowing::DisplayAreaFallback::Nearest);
+                    auto savedWork = savedArea.WorkArea();
+                    int monW = savedWork.Width;
+                    int monH = savedWork.Height;
 
                     int width = (std::clamp)(g_Settings.settingsWindowWidth, minW, (std::max)(minW, monW));
                     int height = (std::clamp)(g_Settings.settingsWindowHeight, minH, (std::max)(minH, monH));
-                    int x = (std::clamp)(g_Settings.settingsWindowX, static_cast<int>(savedMi.rcWork.left), (std::max)(static_cast<int>(savedMi.rcWork.left), static_cast<int>(savedMi.rcWork.right) - width));
-                    int y = (std::clamp)(g_Settings.settingsWindowY, static_cast<int>(savedMi.rcWork.top), (std::max)(static_cast<int>(savedMi.rcWork.top), static_cast<int>(savedMi.rcWork.bottom) - height));
+                    int x = (std::clamp)(g_Settings.settingsWindowX, savedWork.X, (std::max)(savedWork.X, savedWork.X + savedWork.Width - width));
+                    int y = (std::clamp)(g_Settings.settingsWindowY, savedWork.Y, (std::max)(savedWork.Y, savedWork.Y + savedWork.Height - height));
 
                     m_appWindow.MoveAndResize({ x, y, width, height });
                     if (g_Settings.settingsWindowMaximized)
@@ -419,8 +406,8 @@ namespace winrt::ThemeSwitcherApp::implementation
                     width = (std::max)(width, minW);
                     height = (std::max)(height, minH);
 
-                    int x = mi.rcWork.left + (screenW - width) / 2;
-                    int y = mi.rcWork.top + (screenH - height) / 2;
+                    int x = workArea.X + (screenW - width) / 2;
+                    int y = workArea.Y + (screenH - height) / 2;
 
                     m_appWindow.MoveAndResize({ x, y, width, height });
                 }
@@ -467,8 +454,10 @@ namespace winrt::ThemeSwitcherApp::implementation
                 {
                     m_isClosing = true;
                     StopCapture(false);
-                    if (g_Settings.settingsWindowHasPlacement)
+                    if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
+                    if (m_pendingSave || g_Settings.settingsWindowHasPlacement)
                     {
+                        m_pendingSave = false;
                         g_Settings.Save();
                     }
 
@@ -495,6 +484,8 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         this->Closed([this](auto&&, auto&&)
         {
+            if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
+            FlushPendingSave();
             StopCapture(false);
             s_settingsWindow = nullptr;
         });
@@ -642,6 +633,63 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
 
         SetBackButtonUsable(false);
+    }
+
+    UINT SettingsWindow::GetCurrentDpi()
+    {
+        try
+        {
+            if (auto root = RootGrid().XamlRoot())
+            {
+                double scale = root.RasterizationScale();
+                if (scale > 0.0)
+                {
+                    return static_cast<UINT>(scale * 96.0 + 0.5);
+                }
+            }
+        }
+        catch (...) {}
+        UINT dpi = m_hwnd ? GetDpiForWindow(m_hwnd) : 96;
+        return (dpi == 0) ? 96 : dpi;
+    }
+
+    void SettingsWindow::ScheduleSave()
+    {
+        m_pendingSave = true;
+        if (!m_saveDebounceTimer)
+        {
+            if (auto dq = this->DispatcherQueue())
+            {
+                m_saveDebounceTimer = dq.CreateTimer();
+                m_saveDebounceTimer.IsRepeating(false);
+                m_saveDebounceTimer.Interval(std::chrono::milliseconds(250));
+                m_saveDebounceTimer.Tick([this](auto&&, auto&&)
+                {
+                    FlushPendingSave();
+                });
+            }
+        }
+        if (m_saveDebounceTimer)
+        {
+            m_saveDebounceTimer.Stop();
+            m_saveDebounceTimer.Interval(std::chrono::milliseconds(250));
+            m_saveDebounceTimer.Start();
+        }
+        else
+        {
+            FlushPendingSave();
+        }
+    }
+
+    void SettingsWindow::FlushPendingSave()
+    {
+        if (m_saveDebounceTimer)
+        {
+            m_saveDebounceTimer.Stop();
+        }
+        if (!m_pendingSave) return;
+        m_pendingSave = false;
+        g_Settings.Save();
     }
 
     void SettingsWindow::SetupBackdrop()
@@ -911,53 +959,53 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             return {
                 // General
-                { g_Loc.Get(L"Gen_Language", L"Language"), catGen, L"language locale english magyar nyelv fordítás", L"General", LanguageComboBox() },
-                { g_Loc.Get(L"Gen_AppTheme", L"Application Theme"), catGen, L"theme dark light appearance sötét világos téma külső alkalmazás", L"General", AppThemeComboBox() },
-                { g_Loc.Get(L"Gen_TrayMenuTheme", L"Tray Menu Theme"), catGen, L"tray menu theme context right click tálca jobb gomb menü téma", L"General", TrayMenuThemeComboBox() },
-                { g_Loc.Get(L"Gen_Transparency", L"Mica Transparency"), catGen, L"mica transparency acrylic translucent blur áttetsző háttér", L"General", TransparencyToggle() },
-                { g_Loc.Get(L"Gen_TargetTheme", L"Theme Switch Mode"), catGen, L"target mode apps system windows mindkettő alkalmazás rendszer", L"General", TargetComboBox() },
-                { g_Loc.Get(L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)"), catGen, L"cooldown delay accidental double click késleltetés véletlen kattintás", L"General", CooldownSlider() },
-                { g_Loc.Get(L"Gen_OsdTheme", L"OSD Theme"), catGen, L"osd theme appearance dark light banner lebegő téma", L"General", OsdThemeComboBox() },
-                { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catGen, L"osd banner duration timeout hide time display lebegő eltűnési idő", L"General", OsdTimeoutSlider() },
-                { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catGen, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fókuszsegéd elrejtés banner", L"General", OsdDndToggle() },
-                { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animáció csúszás megjelenítés", L"General", OsdAnimationToggle() },
-                { g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"), catGen, L"battery power unplugged dark mode akkumulátor töltő sötét mód", L"General", DarkOnBatteryToggle() },
-                { g_Loc.Get(L"Gen_DarkOnEnergySaver", L"Dark mode on energy saver"), catGen, L"energy saver battery saver power saving dark mode energiatakarékos akkukímélő sötét mód", L"General", DarkOnEnergySaverToggle() },
-                { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indítás indulás", L"General", StartupToggle() },
-                { g_Loc.Get(L"Gen_RestoreDefaults", L"Restore Defaults"), catGen, L"restore reset factory defaults alapértelmezések visszaállítás", L"General", RestoreDefaultsButton() },
+                { g_Loc.Get(L"Gen_Language", L"Language"), catGen, L"language locale english magyar nyelv fordÃ­tÃ¡s", L"General", LanguageComboBox() },
+                { g_Loc.Get(L"Gen_AppTheme", L"Application Theme"), catGen, L"theme dark light appearance sÃ¶tÃ©t vilÃ¡gos tÃ©ma kÃ¼lsÅ‘ alkalmazÃ¡s", L"General", AppThemeComboBox() },
+                { g_Loc.Get(L"Gen_TrayMenuTheme", L"Tray Menu Theme"), catGen, L"tray menu theme context right click tÃ¡lca jobb gomb menÃ¼ tÃ©ma", L"General", TrayMenuThemeComboBox() },
+                { g_Loc.Get(L"Gen_Transparency", L"Mica Transparency"), catGen, L"mica transparency acrylic translucent blur Ã¡ttetszÅ‘ hÃ¡ttÃ©r", L"General", TransparencyToggle() },
+                { g_Loc.Get(L"Gen_TargetTheme", L"Theme Switch Mode"), catGen, L"target mode apps system windows mindkettÅ‘ alkalmazÃ¡s rendszer", L"General", TargetComboBox() },
+                { g_Loc.Get(L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)"), catGen, L"cooldown delay accidental double click kÃ©sleltetÃ©s vÃ©letlen kattintÃ¡s", L"General", CooldownSlider() },
+                { g_Loc.Get(L"Gen_OsdTheme", L"OSD Theme"), catGen, L"osd theme appearance dark light banner lebegÅ‘ tÃ©ma", L"General", OsdThemeComboBox() },
+                { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catGen, L"osd banner duration timeout hide time display lebegÅ‘ eltÅ±nÃ©si idÅ‘", L"General", OsdTimeoutSlider() },
+                { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catGen, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fÃ³kuszsegÃ©d elrejtÃ©s banner", L"General", OsdDndToggle() },
+                { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animÃ¡ciÃ³ csÃºszÃ¡s megjelenÃ­tÃ©s", L"General", OsdAnimationToggle() },
+                { g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"), catGen, L"battery power unplugged dark mode akkumulÃ¡tor tÃ¶ltÅ‘ sÃ¶tÃ©t mÃ³d", L"General", DarkOnBatteryToggle() },
+                { g_Loc.Get(L"Gen_DarkOnEnergySaver", L"Dark mode on energy saver"), catGen, L"energy saver battery saver power saving dark mode energiatakarÃ©kos akkukÃ­mÃ©lÅ‘ sÃ¶tÃ©t mÃ³d", L"General", DarkOnEnergySaverToggle() },
+                { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indÃ­tÃ¡s indulÃ¡s", L"General", StartupToggle() },
+                { g_Loc.Get(L"Gen_RestoreDefaults", L"Restore Defaults"), catGen, L"restore reset factory defaults alapÃ©rtelmezÃ©sek visszaÃ¡llÃ­tÃ¡s", L"General", RestoreDefaultsButton() },
 
                 // Tray Icon
-                { g_Loc.Get(L"Icon_TrayIconMode", L"Tray Icon"), catTray, L"tray icon mode appearance follow windows custom disabled tálcaikon megjelenés követés egyéni letiltva", L"Tray", TrayIconModeComboBox() },
-                { g_Loc.Get(L"Icon_DualCheckbox", L"Use Separate Icons"), catTray, L"dual separate distinct icons külön ikon tálcaikon", L"Tray", DualIconsToggle() },
-                { g_Loc.Get(L"Icon_ShowOsd", L"Show On-Screen Display (OSD)"), catTray, L"tray osd overlay banner floating visual feedback lebegő visszajelzés kijelző", L"Tray", TrayOsdToggle() },
-                { g_Loc.Get(L"Icon_LightGroup", L"Light Mode Icon"), catTray, L"light icon browse preset sun white dark star monitor nap fehér sötét csillag monitor ico választás", L"Tray", LightPresetComboBox() },
-                { g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"), catTray, L"dark icon browse preset moon white dark crescent monitor hold fehér sötét félhold ico választás", L"Tray", DarkPresetComboBox() },
+                { g_Loc.Get(L"Icon_TrayIconMode", L"Tray Icon"), catTray, L"tray icon mode appearance follow windows custom disabled tÃ¡lcaikon megjelenÃ©s kÃ¶vetÃ©s egyÃ©ni letiltva", L"Tray", TrayIconModeComboBox() },
+                { g_Loc.Get(L"Icon_DualCheckbox", L"Use Separate Icons"), catTray, L"dual separate distinct icons kÃ¼lÃ¶n ikon tÃ¡lcaikon", L"Tray", DualIconsToggle() },
+                { g_Loc.Get(L"Icon_ShowOsd", L"Show On-Screen Display (OSD)"), catTray, L"tray osd overlay banner floating visual feedback lebegÅ‘ visszajelzÃ©s kijelzÅ‘", L"Tray", TrayOsdToggle() },
+                { g_Loc.Get(L"Icon_LightGroup", L"Light Mode Icon"), catTray, L"light icon browse preset sun white dark star monitor nap fehÃ©r sÃ¶tÃ©t csillag monitor ico vÃ¡lasztÃ¡s", L"Tray", LightPresetComboBox() },
+                { g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"), catTray, L"dark icon browse preset moon white dark crescent monitor hold fehÃ©r sÃ¶tÃ©t fÃ©lhold ico vÃ¡lasztÃ¡s", L"Tray", DarkPresetComboBox() },
 
                 // Shortcuts
-                { g_Loc.Get(L"Hk_EnableShortcut", L"Enable Shortcut"), catSc, L"hotkey shortcut toggle enable gyorsbillentyű engedélyezés billentyű", L"Shortcuts", HotkeyToggle() },
-                { g_Loc.Get(L"Hk_CombinationLabel", L"Shortcut Combination"), catSc, L"hotkey combination key capture ctrl alt shift win billentyűkombináció", L"Shortcuts", CaptureHotkeyButton() },
-                { g_Loc.Get(L"Hk_ForceHotkeysTitle", L"Force Dark / Light Shortcuts"), catSc, L"force dark light shortcuts enable engedélyezés gyorsbillentyű", L"Shortcuts", ForceHotkeysToggle() },
-                { g_Loc.Get(L"Hk_DarkCombinationLabel", L"Force Dark Mode Shortcut"), catSc, L"hotkey dark mode shortcut sötét mód gyorsbillentyű", L"Shortcuts", CaptureDarkHotkeyButton() },
-                { g_Loc.Get(L"Hk_LightCombinationLabel", L"Force Light Mode Shortcut"), catSc, L"hotkey light mode shortcut világos mód gyorsbillentyű", L"Shortcuts", CaptureLightHotkeyButton() },
-                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"force shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", ForceHotkeyOsdToggle() },
-                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", HotkeyOsdToggle() },
-                { g_Loc.Get(L"Hk_ResetShortcutsTitle", L"Reset Shortcuts"), catSc, L"reset shortcuts hotkeys default alaphelyzet visszaállítás", L"Shortcuts", ResetHotkeysButton() },
+                { g_Loc.Get(L"Hk_EnableShortcut", L"Enable Shortcut"), catSc, L"hotkey shortcut toggle enable gyorsbillentyÅ± engedÃ©lyezÃ©s billentyÅ±", L"Shortcuts", HotkeyToggle() },
+                { g_Loc.Get(L"Hk_CombinationLabel", L"Shortcut Combination"), catSc, L"hotkey combination key capture ctrl alt shift win billentyÅ±kombinÃ¡ciÃ³", L"Shortcuts", CaptureHotkeyButton() },
+                { g_Loc.Get(L"Hk_ForceHotkeysTitle", L"Force Dark / Light Shortcuts"), catSc, L"force dark light shortcuts enable engedÃ©lyezÃ©s gyorsbillentyÅ±", L"Shortcuts", ForceHotkeysToggle() },
+                { g_Loc.Get(L"Hk_DarkCombinationLabel", L"Force Dark Mode Shortcut"), catSc, L"hotkey dark mode shortcut sÃ¶tÃ©t mÃ³d gyorsbillentyÅ±", L"Shortcuts", CaptureDarkHotkeyButton() },
+                { g_Loc.Get(L"Hk_LightCombinationLabel", L"Force Light Mode Shortcut"), catSc, L"hotkey light mode shortcut vilÃ¡gos mÃ³d gyorsbillentyÅ±", L"Shortcuts", CaptureLightHotkeyButton() },
+                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"force shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyÅ± lebegÅ‘ visszajelzÃ©s kijelzÅ‘", L"Shortcuts", ForceHotkeyOsdToggle() },
+                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyÅ± lebegÅ‘ visszajelzÃ©s kijelzÅ‘", L"Shortcuts", HotkeyOsdToggle() },
+                { g_Loc.Get(L"Hk_ResetShortcutsTitle", L"Reset Shortcuts"), catSc, L"reset shortcuts hotkeys default alaphelyzet visszaÃ¡llÃ­tÃ¡s", L"Shortcuts", ResetHotkeysButton() },
 
                 // Schedule
-                { g_Loc.Get(L"Schedule_ModeTitle", L"Automatic Theme Switching"), catSchedule, L"schedule timer automatic sunset sunrise napkelte napnyugta időzítés automatikus", L"Schedule", ScheduleModeComboBox() },
-                { g_Loc.Get(L"Schedule_ShowOsd", L"Show OSD On Scheduled Switch"), catSchedule, L"schedule osd banner feedback időzítés lebegő visszajelzés", L"Schedule", ScheduleShowOsdToggle() },
-                { g_Loc.Get(L"Schedule_DeferFullscreen", L"Defer in Fullscreen / Presentation"), catSchedule, L"schedule defer fullscreen game presentation teljes képernyő játék bemutató", L"Schedule", ScheduleDeferFullscreenToggle() },
-                { g_Loc.Get(L"Schedule_LightStart", L"Light Mode Start Time"), catSchedule, L"schedule light time start időzítés világos kezdés", L"Schedule", ScheduleLightTimePicker() },
-                { g_Loc.Get(L"Schedule_DarkStart", L"Dark Mode Start Time"), catSchedule, L"schedule dark time start időzítés sötét kezdés", L"Schedule", ScheduleDarkTimePicker() },
-                { g_Loc.Get(L"Schedule_SunSourceTitle", L"Solar Location Source"), catSchedule, L"solar location source method service gps coordinates napállás helymeghatározás forrás", L"Schedule", SunSourceComboBox() },
-                { g_Loc.Get(L"Schedule_DetectTitle", L"Auto-Detect Location"), catSchedule, L"detect location gps coordinates helymeghatározás koordináták", L"Schedule", DetectLocationButton() },
-                { g_Loc.Get(L"Schedule_LatitudeTitle", L"Latitude"), catSchedule, L"latitude szélesség coordinates koordináták", L"Schedule", LatitudeNumberBox() },
-                { g_Loc.Get(L"Schedule_LongitudeTitle", L"Longitude"), catSchedule, L"longitude hosszúság coordinates koordináták", L"Schedule", LongitudeNumberBox() },
-                { g_Loc.Get(L"Schedule_SunriseOffsetTitle", L"Sunrise Offset (minutes)"), catSchedule, L"sunrise napkelte offset eltolás perc minutes", L"Schedule", SunriseOffsetNumberBox() },
-                { g_Loc.Get(L"Schedule_SunsetOffsetTitle", L"Sunset Offset (minutes)"), catSchedule, L"sunset napnyugta offset eltolás perc minutes", L"Schedule", SunsetOffsetNumberBox() },
+                { g_Loc.Get(L"Schedule_ModeTitle", L"Automatic Theme Switching"), catSchedule, L"schedule timer automatic sunset sunrise napkelte napnyugta idÅ‘zÃ­tÃ©s automatikus", L"Schedule", ScheduleModeComboBox() },
+                { g_Loc.Get(L"Schedule_ShowOsd", L"Show OSD On Scheduled Switch"), catSchedule, L"schedule osd banner feedback idÅ‘zÃ­tÃ©s lebegÅ‘ visszajelzÃ©s", L"Schedule", ScheduleShowOsdToggle() },
+                { g_Loc.Get(L"Schedule_DeferFullscreen", L"Defer in Fullscreen / Presentation"), catSchedule, L"schedule defer fullscreen game presentation teljes kÃ©pernyÅ‘ jÃ¡tÃ©k bemutatÃ³", L"Schedule", ScheduleDeferFullscreenToggle() },
+                { g_Loc.Get(L"Schedule_LightStart", L"Light Mode Start Time"), catSchedule, L"schedule light time start idÅ‘zÃ­tÃ©s vilÃ¡gos kezdÃ©s", L"Schedule", ScheduleLightTimePicker() },
+                { g_Loc.Get(L"Schedule_DarkStart", L"Dark Mode Start Time"), catSchedule, L"schedule dark time start idÅ‘zÃ­tÃ©s sÃ¶tÃ©t kezdÃ©s", L"Schedule", ScheduleDarkTimePicker() },
+                { g_Loc.Get(L"Schedule_SunSourceTitle", L"Solar Location Source"), catSchedule, L"solar location source method service gps coordinates napÃ¡llÃ¡s helymeghatÃ¡rozÃ¡s forrÃ¡s", L"Schedule", SunSourceComboBox() },
+                { g_Loc.Get(L"Schedule_DetectTitle", L"Auto-Detect Location"), catSchedule, L"detect location gps coordinates helymeghatÃ¡rozÃ¡s koordinÃ¡tÃ¡k", L"Schedule", DetectLocationButton() },
+                { g_Loc.Get(L"Schedule_LatitudeTitle", L"Latitude"), catSchedule, L"latitude szÃ©lessÃ©g coordinates koordinÃ¡tÃ¡k", L"Schedule", LatitudeNumberBox() },
+                { g_Loc.Get(L"Schedule_LongitudeTitle", L"Longitude"), catSchedule, L"longitude hosszÃºsÃ¡g coordinates koordinÃ¡tÃ¡k", L"Schedule", LongitudeNumberBox() },
+                { g_Loc.Get(L"Schedule_SunriseOffsetTitle", L"Sunrise Offset (minutes)"), catSchedule, L"sunrise napkelte offset eltolÃ¡s perc minutes", L"Schedule", SunriseOffsetNumberBox() },
+                { g_Loc.Get(L"Schedule_SunsetOffsetTitle", L"Sunset Offset (minutes)"), catSchedule, L"sunset napnyugta offset eltolÃ¡s perc minutes", L"Schedule", SunsetOffsetNumberBox() },
 
                 // About
-                { g_Loc.Get(L"About_HeaderTitle", L"About ClickDarkMode"), catAbout, L"about version license mit info névjegy verzió licenc", L"About", AboutPanel() }
+                { g_Loc.Get(L"About_HeaderTitle", L"About ClickDarkMode"), catAbout, L"about version license mit info nÃ©vjegy verziÃ³ licenc", L"About", AboutPanel() }
             };
         };
 
@@ -1245,7 +1293,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 g_Settings.language = langs[idx].code;
                 g_Loc.SetLanguage(g_Settings.language);
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateLocalizedStrings();
                 PopulateLanguageList();
                 LoadSettingsToUI();
@@ -1263,7 +1311,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"0");
                 try { g_Settings.appTheme = std::stoi(tag.c_str()); } catch (...) { g_Settings.appTheme = 0; }
-                g_Settings.Save();
+                ScheduleSave();
                 ApplyTheme();
             }
         });
@@ -1277,7 +1325,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"0");
                 try { g_Settings.trayMenuTheme = std::stoi(tag.c_str()); } catch (...) { g_Settings.trayMenuTheme = 0; }
-                g_Settings.Save();
+                ScheduleSave();
             }
         });
 
@@ -1287,7 +1335,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.transparencyEnabled = TransparencyToggle().IsOn();
             TransparencyStatusText().Text(g_Loc.Get(g_Settings.transparencyEnabled ? L"Common_On" : L"Common_Off", g_Settings.transparencyEnabled ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             SetupBackdrop();
             ApplyTheme();
         });
@@ -1301,7 +1349,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"Both");
                 g_Settings.target = tag.c_str();
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateThemeStatus();
                 TrayIcon::SyncUI();
                 g_OverlayWindow.SyncWithSystem();
@@ -1315,7 +1363,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             m_isUpdatingUI = true;
             CooldownNumberBox().Value(e.NewValue());
             g_Settings.toggleDelayMs = static_cast<int>(e.NewValue());
-            g_Settings.Save();
+            ScheduleSave();
             m_isUpdatingUI = false;
         });
 
@@ -1327,7 +1375,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (std::isnan(val)) val = 500;
             CooldownSlider().Value(val);
             g_Settings.toggleDelayMs = static_cast<int>(val);
-            g_Settings.Save();
+            ScheduleSave();
             m_isUpdatingUI = false;
         });
 
@@ -1340,7 +1388,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"0");
                 try { g_Settings.osdTheme = std::stoi(tag.c_str()); } catch (...) { g_Settings.osdTheme = 0; }
-                g_Settings.Save();
+                ScheduleSave();
                 g_OverlayWindow.ResetGraphicsResources();
                 g_OverlayWindow.SyncWithSystem();
             }
@@ -1353,7 +1401,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             m_isUpdatingUI = true;
             OsdTimeoutNumberBox().Value(e.NewValue());
             g_Settings.osdTimeoutMs = static_cast<int>(e.NewValue());
-            g_Settings.Save();
+            ScheduleSave();
             m_isUpdatingUI = false;
         });
 
@@ -1366,7 +1414,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (val > 5000) val = 5000;
             OsdTimeoutSlider().Value(val);
             g_Settings.osdTimeoutMs = static_cast<int>(val);
-            g_Settings.Save();
+            ScheduleSave();
             m_isUpdatingUI = false;
         });
 
@@ -1376,7 +1424,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.osdSuppressOnDnd = OsdDndToggle().IsOn();
             OsdDndStatusText().Text(g_Loc.Get(g_Settings.osdSuppressOnDnd ? L"Common_On" : L"Common_Off", g_Settings.osdSuppressOnDnd ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
         });
 
         // OSD Animation Toggle
@@ -1385,7 +1433,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.osdAnimationEnabled = OsdAnimationToggle().IsOn();
             OsdAnimationStatusText().Text(g_Loc.Get(g_Settings.osdAnimationEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdAnimationEnabled ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
         });
 
         // Dark Mode on Battery Toggle
@@ -1394,7 +1442,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.darkOnBattery = DarkOnBatteryToggle().IsOn();
             DarkOnBatteryStatusText().Text(g_Loc.Get(g_Settings.darkOnBattery ? L"Common_On" : L"Common_Off", g_Settings.darkOnBattery ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             ScheduleManager::CheckPowerRules(true);
         });
 
@@ -1404,7 +1452,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.darkOnEnergySaver = DarkOnEnergySaverToggle().IsOn();
             DarkOnEnergySaverStatusText().Text(g_Loc.Get(g_Settings.darkOnEnergySaver ? L"Common_On" : L"Common_Off", g_Settings.darkOnEnergySaver ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             ScheduleManager::CheckPowerRules(true);
         });
 
@@ -1419,7 +1467,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
             g_Settings.startWithWindows = StartupToggle().IsOn();
             StartupStatusText().Text(g_Loc.Get(g_Settings.startWithWindows ? L"Common_On" : L"Common_Off", g_Settings.startWithWindows ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
         });
 
         // Restore Defaults Flyout Confirm Button
@@ -1470,7 +1518,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.scheduleShowOsd = true;
             g_Settings.scheduleDeferFullscreen = true;
 
-            g_Settings.Save();
+            ScheduleSave();
             g_Loc.SetLanguage(g_Settings.language);
 
             ScheduleManager::Refresh(true);
@@ -1495,7 +1543,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"0");
                 try { g_Settings.trayIconMode = std::stoi(tag.c_str()); } catch (...) { g_Settings.trayIconMode = 0; }
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateIconVisibility();
                 TrayIcon::SyncUI();
             }
@@ -1508,7 +1556,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.dualIcons = DualIconsToggle().IsOn();
             DualIconsStatusText().Text(g_Loc.Get(g_Settings.dualIcons ? L"Common_On" : L"Common_Off", g_Settings.dualIcons ? L"On" : L"Off").c_str());
             UpdateIconVisibility();
-            g_Settings.Save();
+            ScheduleSave();
             TrayIcon::SyncUI();
         });
 
@@ -1518,7 +1566,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.osdIconClickEnabled = TrayOsdToggle().IsOn();
             TrayOsdStatusText().Text(g_Loc.Get(g_Settings.osdIconClickEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdIconClickEnabled ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             g_OverlayWindow.SyncWithSystem();
         });
 
@@ -1539,7 +1587,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 targetFile = file;
                 targetNum = num;
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateIconPreviews();
                 TrayIcon::SyncUI();
             }
@@ -1580,7 +1628,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 g_Settings.iconFile = preset.file;
             }
             g_Settings.iconNumber = preset.iconNumber;
-            g_Settings.Save();
+            ScheduleSave();
             UpdateIconPreviews();
             TrayIcon::SyncUI();
         });
@@ -1616,7 +1664,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 g_Settings.darkIconFile = preset.file;
             }
             g_Settings.darkIconNumber = preset.iconNumber;
-            g_Settings.Save();
+            ScheduleSave();
             UpdateIconPreviews();
             TrayIcon::SyncUI();
         });
@@ -1627,7 +1675,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.hotkeyEnabled = HotkeyToggle().IsOn();
             HotkeyStatusText().Text(g_Loc.Get(g_Settings.hotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.hotkeyEnabled ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled) HotkeyManager::Register();
             else HotkeyManager::Unregister();
             UpdateHotkeyVisibility();
@@ -1639,7 +1687,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.osdHotkeyEnabled = HotkeyOsdToggle().IsOn();
             HotkeyOsdStatusText().Text(g_Loc.Get(g_Settings.osdHotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdHotkeyEnabled ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             g_OverlayWindow.SyncWithSystem();
         });
 
@@ -1661,7 +1709,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.forceHotkeysEnabled = ForceHotkeysToggle().IsOn();
             ForceHotkeysStatusText().Text(g_Loc.Get(g_Settings.forceHotkeysEnabled ? L"Common_On" : L"Common_Off", g_Settings.forceHotkeysEnabled ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled) HotkeyManager::Register();
             else HotkeyManager::Unregister();
             UpdateHotkeyVisibility();
@@ -1673,7 +1721,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.osdForceHotkeyEnabled = ForceHotkeyOsdToggle().IsOn();
             ForceHotkeyOsdStatusText().Text(g_Loc.Get(g_Settings.osdForceHotkeyEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdForceHotkeyEnabled ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             g_OverlayWindow.SyncWithSystem();
         });
 
@@ -1689,7 +1737,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             g_Settings.hotkey = L"^!t";
             g_Settings.darkHotkey = L"^!d";
             g_Settings.lightHotkey = L"^!l";
-            g_Settings.Save();
+            ScheduleSave();
             UpdateHotkeyButtonPreviews();
             if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled) HotkeyManager::Register();
             UpdateHotkeyVisibility();
@@ -1704,7 +1752,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"0");
                 try { g_Settings.scheduleMode = std::stoi(tag.c_str()); } catch (...) { g_Settings.scheduleMode = 0; }
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateScheduleVisibility();
                 ScheduleManager::Refresh(true);
             }
@@ -1716,7 +1764,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.scheduleShowOsd = ScheduleShowOsdToggle().IsOn();
             ScheduleShowOsdStatusText().Text(g_Loc.Get(g_Settings.scheduleShowOsd ? L"Common_On" : L"Common_Off", g_Settings.scheduleShowOsd ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             g_OverlayWindow.SyncWithSystem();
         });
 
@@ -1726,7 +1774,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.scheduleDeferFullscreen = ScheduleDeferFullscreenToggle().IsOn();
             ScheduleDeferFullscreenStatusText().Text(g_Loc.Get(g_Settings.scheduleDeferFullscreen ? L"Common_On" : L"Common_Off", g_Settings.scheduleDeferFullscreen ? L"On" : L"Off").c_str());
-            g_Settings.Save();
+            ScheduleSave();
             ScheduleManager::Refresh(false);
         });
 
@@ -1738,7 +1786,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             int64_t totalSec = ts.count() / 10000000LL;
             g_Settings.scheduleLightHour = static_cast<int>((totalSec / 3600) % 24);
             g_Settings.scheduleLightMinute = static_cast<int>((totalSec / 60) % 60);
-            g_Settings.Save();
+            ScheduleSave();
             ScheduleManager::Refresh(true);
         });
 
@@ -1749,7 +1797,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             int64_t totalSec = ts.count() / 10000000LL;
             g_Settings.scheduleDarkHour = static_cast<int>((totalSec / 3600) % 24);
             g_Settings.scheduleDarkMinute = static_cast<int>((totalSec / 60) % 60);
-            g_Settings.Save();
+            ScheduleSave();
             ScheduleManager::Refresh(true);
         });
 
@@ -1761,7 +1809,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (!std::isnan(val) && val >= -90.0 && val <= 90.0)
             {
                 g_Settings.scheduleLatitude = val;
-                g_Settings.Save();
+                ScheduleSave();
                 LocationPresetComboBox().SelectedIndex(-1);
                 UpdateDetectedLocationText();
                 UpdateSunPreview();
@@ -1776,7 +1824,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (!std::isnan(val) && val >= -180.0 && val <= 180.0)
             {
                 g_Settings.scheduleLongitude = val;
-                g_Settings.Save();
+                ScheduleSave();
                 LocationPresetComboBox().SelectedIndex(-1);
                 UpdateDetectedLocationText();
                 UpdateSunPreview();
@@ -1793,7 +1841,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 int val = _wtoi(winrt::unbox_value<winrt::hstring>(item.Tag()).c_str());
                 g_Settings.scheduleSunSource = val;
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateScheduleVisibility();
                 if (val == 0)
                 {
@@ -1831,7 +1879,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 g_Settings.scheduleLongitude = s_cityPresets[idx].lon;
                 LatitudeNumberBox().Value(g_Settings.scheduleLatitude);
                 LongitudeNumberBox().Value(g_Settings.scheduleLongitude);
-                g_Settings.Save();
+                ScheduleSave();
                 m_isUpdatingUI = false;
 
                 LocationStatusInfoBar().IsOpen(false);
@@ -1851,7 +1899,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (!std::isnan(val) && val >= -180.0 && val <= 180.0)
             {
                 g_Settings.scheduleSunriseOffset = static_cast<int>(val);
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
             }
@@ -1865,7 +1913,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (!std::isnan(val) && val >= -180.0 && val <= 180.0)
             {
                 g_Settings.scheduleSunsetOffset = static_cast<int>(val);
-                g_Settings.Save();
+                ScheduleSave();
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
             }
@@ -2794,7 +2842,11 @@ namespace winrt::ThemeSwitcherApp::implementation
         LoadSettingsToUI();
         ApplyTheme();
 
-        if (m_hwnd && IsIconic(m_hwnd))
+        if (m_windowPresenter && m_windowPresenter.State() == Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
+        {
+            m_windowPresenter.Restore();
+        }
+        else if (m_hwnd && IsIconic(m_hwnd))
         {
             ::ShowWindow(m_hwnd, SW_RESTORE);
         }
@@ -2808,7 +2860,12 @@ namespace winrt::ThemeSwitcherApp::implementation
     void SettingsWindow::HideWindow()
     {
         StopCapture(false);
-        if (m_hwnd)
+        FlushPendingSave();
+        if (m_appWindow)
+        {
+            m_appWindow.Hide();
+        }
+        else if (m_hwnd)
         {
             ::ShowWindow(m_hwnd, SW_HIDE);
         }

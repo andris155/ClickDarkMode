@@ -38,6 +38,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void EnsureTimersInitialized();
         void ScheduleHideTimer(int timeoutMs);
         void ScheduleUncloakTimer();
+        UINT GetCurrentDpi(HMONITOR hMon);
         static LRESULT CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
 
         HWND m_hwnd{ nullptr };

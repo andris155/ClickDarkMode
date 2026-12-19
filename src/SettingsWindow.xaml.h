@@ -2,6 +2,7 @@
 
 #include "SettingsWindow.g.h"
 #include "SettingsWindow.xaml.g.h"
+#include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 
 namespace winrt::ThemeSwitcherApp::implementation
@@ -41,6 +42,9 @@ namespace winrt::ThemeSwitcherApp::implementation
         void UpdateTitleBarButtons(bool isDark);
         void SetBackButtonUsable(bool usable);
         void ExitSearchResults();
+        UINT GetCurrentDpi();
+        void ScheduleSave();
+        void FlushPendingSave();
 
         void UpdateScheduleVisibility();
         void UpdateSunPreview();
@@ -61,6 +65,8 @@ namespace winrt::ThemeSwitcherApp::implementation
         Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
         Microsoft::UI::Windowing::OverlappedPresenter m_windowPresenter{ nullptr };
         Microsoft::UI::Windowing::OverlappedPresenterState m_currentWindowState{ Microsoft::UI::Windowing::OverlappedPresenterState::Restored };
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_saveDebounceTimer{ nullptr };
+        bool m_pendingSave{ false };
         HICON m_hIconBig{ nullptr };
         HICON m_hIconSmall{ nullptr };
 
