@@ -6,7 +6,7 @@
 #include "Settings.h"
 #include "LocalizationManager.h"
 #include <winrt/Microsoft.UI.Dispatching.h>
-#include <winrt/Windows.System.Power.h>
+#include <winrt/Microsoft.Windows.System.Power.h>
 #include <powersetting.h>
 #include <atomic>
 #include <chrono>
@@ -85,7 +85,7 @@ static bool IsOnBatteryOnly() {
         return s_acDcOverride;
     }
     try {
-        using namespace winrt::Windows::System::Power;
+        using namespace winrt::Microsoft::Windows::System::Power;
         if (PowerManager::BatteryStatus() != BatteryStatus::NotPresent) {
             return PowerManager::PowerSupplyStatus() == PowerSupplyStatus::NotPresent;
         }
@@ -115,8 +115,8 @@ static bool IsEnergySaverEnabled() {
         return true;
     }
     try {
-        return winrt::Windows::System::Power::PowerManager::EnergySaverStatus() ==
-               winrt::Windows::System::Power::EnergySaverStatus::On;
+        return winrt::Microsoft::Windows::System::Power::PowerManager::EnergySaverStatus() ==
+               winrt::Microsoft::Windows::System::Power::EnergySaverStatus::On;
     } catch (...) {}
     return false;
 }
@@ -140,7 +140,7 @@ void Init(HWND hWnd) {
         &s_epmHandle
     );
     try {
-        using namespace winrt::Windows::System::Power;
+        using namespace winrt::Microsoft::Windows::System::Power;
         s_powerSupplyToken = PowerManager::PowerSupplyStatusChanged(
             [dq](auto&&, auto&&) {
                 if (dq) {
@@ -173,13 +173,13 @@ void Uninit() {
     }
     if (s_powerSupplyToken.value != 0) {
         try {
-            winrt::Windows::System::Power::PowerManager::PowerSupplyStatusChanged(s_powerSupplyToken);
+            winrt::Microsoft::Windows::System::Power::PowerManager::PowerSupplyStatusChanged(s_powerSupplyToken);
         } catch (...) {}
         s_powerSupplyToken = {};
     }
     if (s_energySaverToken.value != 0) {
         try {
-            winrt::Windows::System::Power::PowerManager::EnergySaverStatusChanged(s_energySaverToken);
+            winrt::Microsoft::Windows::System::Power::PowerManager::EnergySaverStatusChanged(s_energySaverToken);
         } catch (...) {}
         s_energySaverToken = {};
     }

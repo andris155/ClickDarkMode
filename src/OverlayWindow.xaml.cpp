@@ -328,8 +328,8 @@ namespace winrt::ThemeSwitcherApp::implementation
     void OverlayWindow::RefreshOnDisplayChange()
     {
         if (m_isVisible || !m_hwnd) return;
-        HMONITOR hMon = MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
-        UINT dpi = GetCurrentDpi(hMon);
+        UINT dpi = DpiHelper::GetDpiForDisplayArea(winrt::Microsoft::UI::Windowing::DisplayArea::Primary());
+        if (dpi == 0) dpi = GetCurrentDpi(NULL);
         int width = DpiHelper::Scale(kOsdWidthDip, dpi);
         int height = DpiHelper::Scale(kOsdHeightDip, dpi);
         m_lastW = width;
@@ -783,8 +783,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (uMsg == WM_DPICHANGED && !pThis->m_isVisible)
         {
-            HMONITOR hMon = MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
-            UINT dpi = DpiHelper::GetDpiForMonitor(hMon);
+            UINT dpi = DpiHelper::GetDpiForDisplayArea(winrt::Microsoft::UI::Windowing::DisplayArea::Primary());
             if (dpi == 0) dpi = HIWORD(wParam);
             if (dpi == 0) dpi = 96;
             int width = DpiHelper::Scale(kOsdWidthDip, dpi);
