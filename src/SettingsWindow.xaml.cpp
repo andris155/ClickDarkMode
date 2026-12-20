@@ -2142,6 +2142,8 @@ namespace winrt::ThemeSwitcherApp::implementation
             m_isUpdatingUI = true;
             double val = e.NewValue();
             if (std::isnan(val)) val = 500;
+            if (val < 0) val = 0;
+            if (val > 3000) val = 3000;
             CooldownSlider().Value(val);
             g_Settings.toggleDelayMs = static_cast<int>(val);
             ScheduleSave();

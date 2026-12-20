@@ -868,10 +868,6 @@ void HandleTrayMessage(WPARAM, LPARAM lParam) {
             ShowContextMenu();
             break;
         }
-
-        case WM_LBUTTONDBLCLK:
-            ThemeManager::Toggle();
-            break;
     }
 }
 

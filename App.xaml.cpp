@@ -27,7 +27,6 @@
 #include "UpdateManager.h"
 #include "resource.h"
 
-#include <dbt.h>
 #include <wtsapi32.h>
 #pragma comment(lib, "wtsapi32.lib")
 #include <winrt/Microsoft.UI.Dispatching.h>
@@ -242,17 +241,6 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             // DWM restarted (e.g. GPU driver update or TDR): recreate WinUI 3 / DComp surfaces
             s_pendingFullGpuReset = true;
             StartGpuResetTimer(1500);
-            return 0;
-        }
-
-        case WM_DEVICECHANGE:
-        {
-            // DBT_DEVNODES_CHANGED (0x0007) is broadcast when GPU driver restarts/reloads or display devices change
-            if (wParam == DBT_DEVNODES_CHANGED)
-            {
-                s_pendingFullGpuReset = true;
-                StartGpuResetTimer(1500);
-            }
             return 0;
         }
 
