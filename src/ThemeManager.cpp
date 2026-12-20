@@ -140,10 +140,12 @@ void SetState(int targetState, bool showOsd) {
             EnumWindows([](HWND hWnd, LPARAM) -> BOOL {
                 wchar_t className[64] = { 0 };
                 if (GetClassNameW(hWnd, className, 64) && _wcsicmp(className, L"TaskManagerWindow") == 0) {
-                    PostMessageW(hWnd, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet");
+                    DWORD_PTR res = 0;
+                    SendMessageTimeoutW(hWnd, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 500, &res);
                     PostMessageW(hWnd, WM_THEMECHANGED, 0, 0);
                     EnumChildWindows(hWnd, [](HWND hChild, LPARAM) -> BOOL {
-                        PostMessageW(hChild, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet");
+                        DWORD_PTR childRes = 0;
+                        SendMessageTimeoutW(hChild, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 250, &childRes);
                         PostMessageW(hChild, WM_THEMECHANGED, 0, 0);
                         InvalidateRect(hChild, NULL, TRUE);
                         return TRUE;

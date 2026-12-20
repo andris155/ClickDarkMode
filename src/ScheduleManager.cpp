@@ -18,6 +18,7 @@ namespace ScheduleManager {
 static HWND s_hWnd = NULL;
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_tickTimer{ nullptr };
 static bool s_scheduleTimerActive = false;
+static bool s_powerRuleDeferred = false;
 
 struct SolarCache {
     bool valid = false;
@@ -31,7 +32,7 @@ struct SolarCache {
 static SolarCache s_solarCache;
 
 static void UpdateScheduleTimer() {
-    bool needTimer = (g_Settings.scheduleMode != 0);
+    bool needTimer = (g_Settings.scheduleMode != 0) || s_powerRuleDeferred;
     if (needTimer && !s_scheduleTimerActive) {
         if (s_tickTimer) {
             s_tickTimer.Start();
@@ -159,9 +160,14 @@ void Init(HWND hWnd) {
                 }
             });
         s_energySaverToken = PowerManager::EnergySaverStatusChanged(
-            [](auto&&, auto&&) {
-                s_hasEnergySaverOverride = false;
-                if (s_hWnd) {
+            [dq](auto&&, auto&&) {
+                if (dq) {
+                    dq.TryEnqueue([]() {
+                        s_hasEnergySaverOverride = false;
+                        CheckPowerRules(false);
+                    });
+                } else if (s_hWnd) {
+                    s_hasEnergySaverOverride = false;
                     PostMessageW(s_hWnd, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
                 }
             });
@@ -285,6 +291,10 @@ int GetDesiredThemeState() {
 }
 
 void Tick() {
+    if (s_powerRuleDeferred) {
+        CheckPowerRules(false);
+    }
+
     int desired = GetDesiredThemeState();
     if (desired == -1) {
         s_lastEvaluatedState = -1;
@@ -336,23 +346,31 @@ void CheckPowerRules(bool triggeredByToggleChange) {
     bool powerReleased = (s_powerInitialized && !onBattery && s_lastOnBattery && g_Settings.darkOnBattery) ||
                          (s_powerInitialized && !energySaver && s_lastEnergySaver && g_Settings.darkOnEnergySaver);
 
-    s_lastOnBattery = onBattery;
-    s_lastEnergySaver = energySaver;
-    s_powerInitialized = true;
-
     if (batteryJustActivated || energySaverJustActivated) {
         if (ThemeManager::GetState() != 0) {
             if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
+                s_powerRuleDeferred = true;
+                UpdateScheduleTimer();
                 return;
             }
             ThemeManager::SetState(0, g_Settings.scheduleShowOsd);
             s_switchedToDarkByPower = true;
         }
+        s_powerRuleDeferred = false;
+        UpdateScheduleTimer();
+        s_lastOnBattery = onBattery;
+        s_lastEnergySaver = energySaver;
+        s_powerInitialized = true;
         s_lastEvaluatedState = 0;
     } else if (powerReleased && !anyPowerRuleActive) {
         bool wasSwitchedByPower = s_switchedToDarkByPower;
 
         if (!wasSwitchedByPower) {
+            s_powerRuleDeferred = false;
+            UpdateScheduleTimer();
+            s_lastOnBattery = onBattery;
+            s_lastEnergySaver = energySaver;
+            s_powerInitialized = true;
             return;
         }
 
@@ -360,12 +378,19 @@ void CheckPowerRules(bool triggeredByToggleChange) {
         if (schedDesired == 0) {
             // Schedule is enabled and currently in Dark mode period: stay Dark
             s_switchedToDarkByPower = false;
+            s_powerRuleDeferred = false;
+            UpdateScheduleTimer();
+            s_lastOnBattery = onBattery;
+            s_lastEnergySaver = energySaver;
+            s_powerInitialized = true;
             s_lastEvaluatedState = 0;
             return;
         }
 
         if (ThemeManager::GetState() != 1) {
             if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
+                s_powerRuleDeferred = true;
+                UpdateScheduleTimer();
                 return;
             }
             s_switchedToDarkByPower = false;
@@ -373,13 +398,25 @@ void CheckPowerRules(bool triggeredByToggleChange) {
         } else {
             s_switchedToDarkByPower = false;
         }
+        s_powerRuleDeferred = false;
+        UpdateScheduleTimer();
+        s_lastOnBattery = onBattery;
+        s_lastEnergySaver = energySaver;
+        s_powerInitialized = true;
         if (schedDesired == 1) {
             s_lastEvaluatedState = 1;
         }
-    } else if (triggeredByToggleChange && !anyPowerRuleActive && s_switchedToDarkByPower) {
-        s_switchedToDarkByPower = false;
-        if (g_Settings.scheduleMode != 0) {
-            Refresh();
+    } else {
+        s_powerRuleDeferred = false;
+        UpdateScheduleTimer();
+        s_lastOnBattery = onBattery;
+        s_lastEnergySaver = energySaver;
+        s_powerInitialized = true;
+        if (triggeredByToggleChange && !anyPowerRuleActive && s_switchedToDarkByPower) {
+            s_switchedToDarkByPower = false;
+            if (g_Settings.scheduleMode != 0) {
+                Refresh();
+            }
         }
     }
 }

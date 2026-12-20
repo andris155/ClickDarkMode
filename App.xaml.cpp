@@ -48,6 +48,7 @@ static winrt::event_token s_displayStatusToken{};
 static winrt::event_token s_suspendStatusToken{};
 static bool s_powerManagerSubscribed = false;
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_gpuResetTimer{ nullptr };
+static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_resumeDebounceTimer{ nullptr };
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_autoUpdateTimer{ nullptr };
 static winrt::event_token s_appNotificationToken{};
 static bool s_appNotificationRegistered = false;
@@ -166,6 +167,33 @@ static void StartGpuResetTimer(int delayMs)
     s_gpuResetTimer.Start();
 }
 
+static void ScheduleResumeDebounce(int delayMs = 750)
+{
+    if (!s_resumeDebounceTimer)
+    {
+        auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+        if (!dq)
+        {
+            ScheduleManager::OnPowerResume();
+            ThemeHelper::GetAccentColors(true);
+            ThemeManager::OnSettingChange(0);
+            return;
+        }
+        s_resumeDebounceTimer = dq.CreateTimer();
+        s_resumeDebounceTimer.IsRepeating(false);
+        s_resumeDebounceTimer.Tick([](auto&&, auto&&)
+        {
+            if (!g_hMainWnd) return;
+            ScheduleManager::OnPowerResume();
+            ThemeHelper::GetAccentColors(true);
+            ThemeManager::OnSettingChange(0);
+        });
+    }
+    s_resumeDebounceTimer.Stop();
+    s_resumeDebounceTimer.Interval(std::chrono::milliseconds(delayMs));
+    s_resumeDebounceTimer.Start();
+}
+
 static void UnsubscribePowerManager()
 {
     if (s_powerManagerSubscribed)
@@ -195,7 +223,7 @@ static void HandleDisplayStatusChange()
     else if (s_displayWasOff)
     {
         s_displayWasOff = false;
-        ScheduleManager::OnPowerResume();
+        ScheduleResumeDebounce();
     }
 }
 
@@ -206,9 +234,7 @@ static void HandleSuspendStatusChange()
     auto status = PowerManager::SystemSuspendStatus();
     if (status == SystemSuspendStatus::AutoResume || status == SystemSuspendStatus::ManualResume)
     {
-        ScheduleManager::OnPowerResume();
-        ThemeHelper::GetAccentColors(true);
-        ThemeManager::OnSettingChange(0);
+        ScheduleResumeDebounce();
         StartGpuResetTimer(500);
     }
 }
@@ -227,9 +253,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         {
         case WM_SETTINGCHANGE:
         {
-            if (ThemeManager::IsBusy() || s_uiColorChangedSubscribed)
+            if (ThemeManager::IsBusy())
             {
-                return 0; // Suppress echo or redundant broadcast when UISettings::ColorValuesChanged is active
+                return 0; // Suppress echo while applying our own theme change
             }
             ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(lParam);
@@ -240,9 +266,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         case WM_DWMCOLORIZATIONCOLORCHANGED:
         case WM_SYSCOLORCHANGE:
         {
-            if (ThemeManager::IsBusy() || s_uiColorChangedSubscribed)
+            if (ThemeManager::IsBusy())
             {
-                return 0; // Suppress echo or redundant broadcast when UISettings::ColorValuesChanged is active
+                return 0; // Suppress echo while applying our own theme change
             }
             ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0); // Explicit fallback sync: lParam is numeric, not a string
@@ -278,20 +304,18 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         case WM_POWERBROADCAST:
         {
-            if (!s_powerManagerSubscribed)
+            if (wParam == PBT_APMPOWERSTATUSCHANGE)
             {
-                if (wParam == PBT_APMPOWERSTATUSCHANGE)
-                {
-                    ScheduleManager::CheckPowerRules();
-                }
-                else if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND)
-                {
-                    // Computer woke up from sleep or hibernation: check power rules before refreshing schedules
-                    ScheduleManager::OnPowerResume();
-                    ThemeHelper::GetAccentColors(true);
-                    ThemeManager::OnSettingChange(0);
-                    StartGpuResetTimer(500);
-                }
+                // Always handle: ScheduleManager posts this on EnergySaverStatusChanged
+                // and PowerSupplyStatusChanged fallback even when s_powerManagerSubscribed is true.
+                ScheduleManager::CheckPowerRules();
+            }
+            else if (!s_powerManagerSubscribed &&
+                     (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND))
+            {
+                // Computer woke up from sleep or hibernation: debounce so shell/power state settles first
+                ScheduleResumeDebounce();
+                StartGpuResetTimer(500);
             }
             return TRUE;
         }
@@ -370,9 +394,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         {
             if (wParam == WTS_SESSION_UNLOCK)
             {
-                ScheduleManager::OnPowerResume();
-                ThemeHelper::GetAccentColors(true);
-                ThemeManager::OnSettingChange(0);
+                ScheduleResumeDebounce();
             }
             return 0;
         }
@@ -389,6 +411,11 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             {
                 try { s_gpuResetTimer.Stop(); } catch (...) {}
                 s_gpuResetTimer = nullptr;
+            }
+            if (s_resumeDebounceTimer)
+            {
+                try { s_resumeDebounceTimer.Stop(); } catch (...) {}
+                s_resumeDebounceTimer = nullptr;
             }
             if (s_autoUpdateTimer)
             {

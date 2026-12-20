@@ -128,12 +128,29 @@ public:
             return false;
         }
 
+        DWORD cloaked = 0;
+        if (SUCCEEDED(DwmGetWindowAttribute(hFg, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0) {
+            return false;
+        }
+
+        LONG_PTR exStyle = GetWindowLongPtrW(hFg, GWL_EXSTYLE);
+        if (exStyle & WS_EX_TOOLWINDOW) {
+            return false;
+        }
+
         wchar_t className[64] = { 0 };
         if (GetClassNameW(hFg, className, ARRAYSIZE(className)) > 0) {
             if (_wcsicmp(className, L"Progman") == 0 ||
                 _wcsicmp(className, L"WorkerW") == 0 ||
                 _wcsicmp(className, L"Shell_TrayWnd") == 0 ||
-                _wcsicmp(className, L"Shell_SecondaryTrayWnd") == 0) {
+                _wcsicmp(className, L"Shell_SecondaryTrayWnd") == 0 ||
+                _wcsicmp(className, L"MultitaskingViewFrame") == 0 ||
+                _wcsicmp(className, L"TaskListThumbnailWnd") == 0 ||
+                _wcsicmp(className, L"XamlExplorerHostIslandWindow") == 0 ||
+                _wcsicmp(className, L"NotifyIconOverflowWindow") == 0 ||
+                _wcsicmp(className, L"LockScreenBackstopFrame") == 0 ||
+                _wcsicmp(className, L"LockScreen") == 0 ||
+                _wcsicmp(className, L"Windows.UI.Input.InputSite.WindowClass") == 0) {
                 return false;
             }
         }
