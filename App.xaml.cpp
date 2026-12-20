@@ -669,6 +669,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                         {
                             dq.TryEnqueue([dq, res = std::move(res)]()
                             {
+                                if (!g_hMainWnd) return;
                                 if (res.status == UpdateManager::CheckStatus::UpdateAvailable)
                                 {
                                     g_Settings.lastUpdateCheckUnix = UpdateManager::GetCurrentUnixTime();

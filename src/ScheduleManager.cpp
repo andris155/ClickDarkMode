@@ -14,7 +14,7 @@
 
 namespace ScheduleManager {
 
-static HWND s_hWnd = NULL;
+static std::atomic<HWND> s_hWnd{ NULL };
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_tickTimer{ nullptr };
 static bool s_scheduleTimerActive = false;
 static bool s_powerRuleDeferred = false;
@@ -50,8 +50,9 @@ static std::atomic<int> s_effectivePowerMode{ -1 };
 _Function_class_(EFFECTIVE_POWER_MODE_CALLBACK)
 static VOID WINAPI EffectivePowerModeCallback(EFFECTIVE_POWER_MODE mode, VOID*) {
     s_effectivePowerMode.store(static_cast<int>(mode));
-    if (s_hWnd) {
-        PostMessageW(s_hWnd, WM_APP + 10, static_cast<WPARAM>(mode), 0);
+    HWND hWnd = s_hWnd.load();
+    if (hWnd) {
+        PostMessageW(hWnd, WM_APP + 10, static_cast<WPARAM>(mode), 0);
     }
 }
 
@@ -123,9 +124,9 @@ void Init(HWND hWnd) {
                         s_hasAcDcOverride = false;
                         CheckPowerRules(false);
                     });
-                } else if (s_hWnd) {
+                } else if (HWND h = s_hWnd.load()) {
                     s_hasAcDcOverride = false;
-                    PostMessageW(s_hWnd, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+                    PostMessageW(h, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
                 }
             });
         s_energySaverToken = PowerManager::EnergySaverStatusChanged(
@@ -134,8 +135,8 @@ void Init(HWND hWnd) {
                     dq.TryEnqueue([]() {
                         CheckPowerRules(false);
                     });
-                } else if (s_hWnd) {
-                    PostMessageW(s_hWnd, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+                } else if (HWND h = s_hWnd.load()) {
+                    PostMessageW(h, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
                 }
             });
     } catch (...) {}
