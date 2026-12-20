@@ -176,7 +176,7 @@ static void ScheduleResumeDebounce(int delayMs = 750)
         {
             ScheduleManager::OnPowerResume();
             ThemeHelper::GetAccentColors(true);
-            ThemeManager::OnSettingChange(0);
+            ThemeManager::OnSettingChange(0, false);
             return;
         }
         s_resumeDebounceTimer = dq.CreateTimer();
@@ -186,7 +186,7 @@ static void ScheduleResumeDebounce(int delayMs = 750)
             if (!g_hMainWnd) return;
             ScheduleManager::OnPowerResume();
             ThemeHelper::GetAccentColors(true);
-            ThemeManager::OnSettingChange(0);
+            ThemeManager::OnSettingChange(0, false);
         });
     }
     s_resumeDebounceTimer.Stop();
@@ -271,7 +271,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 return 0; // Suppress echo while applying our own theme change
             }
             ThemeHelper::GetAccentColors(true);
-            ThemeManager::OnSettingChange(0); // Explicit fallback sync: lParam is numeric, not a string
+            ThemeManager::OnSettingChange(0, uMsg == WM_THEMECHANGED); // Explicit fallback sync: lParam is numeric, not a string
             return 0;
         }
 

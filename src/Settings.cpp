@@ -203,6 +203,7 @@ std::wstring SerializeIni(const AppSettings& s, bool includeState) {
         content += L"SettingsWindowWidth=" + std::to_wstring(s.settingsWindowWidth) + L"\r\n";
         content += L"SettingsWindowHeight=" + std::to_wstring(s.settingsWindowHeight) + L"\r\n";
         content += L"SettingsWindowMaximized=" + std::wstring(s.settingsWindowMaximized ? L"1" : L"0") + L"\r\n";
+        content += L"RestoreColorPrevalenceOnDark=" + std::wstring(s.restoreColorPrevalenceOnDark ? L"1" : L"0") + L"\r\n";
     }
 
     return content;
@@ -345,6 +346,7 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState)
         s.settingsWindowWidth = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowWidth", 0, ini.c_str()));
         s.settingsWindowHeight = static_cast<int>(GetPrivateProfileIntW(L"State", L"SettingsWindowHeight", 0, ini.c_str()));
         s.settingsWindowMaximized = (GetPrivateProfileIntW(L"State", L"SettingsWindowMaximized", 0, ini.c_str()) != 0);
+        s.restoreColorPrevalenceOnDark = (GetPrivateProfileIntW(L"State", L"RestoreColorPrevalenceOnDark", 0, ini.c_str()) != 0);
     }
 }
 

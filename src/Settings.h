@@ -56,13 +56,14 @@ struct AppSettings {
     bool scheduleShowOsd = true;      // Show OSD banner on scheduled switch
     bool scheduleDeferFullscreen = true; // Defer scheduled switch in fullscreen/presentation mode
 
-    // Settings Window Placement
+    // Settings Window Placement & Runtime State
     bool settingsWindowHasPlacement = false;
     int settingsWindowX = 0;
     int settingsWindowY = 0;
     int settingsWindowWidth = 0;
     int settingsWindowHeight = 0;
     bool settingsWindowMaximized = false;
+    bool restoreColorPrevalenceOnDark = false;
 
     void Load();
     void Save();

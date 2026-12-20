@@ -15,7 +15,7 @@ static const wchar_t* REG_PERSONALIZE = L"Software\\Microsoft\\Windows\\CurrentV
 static std::atomic<int> s_activeBroadcasts{ 0 };
 static std::atomic<uint64_t> s_broadcastGeneration{ 0 };
 static std::atomic<ULONGLONG> s_lastToggleTick{ 0 };
-static std::atomic<bool> s_restoreColorPrevalenceOnDark{ false };
+static std::atomic<int> s_lastObservedState{ -2 };
 
 bool IsBusy() {
     return s_activeBroadcasts.load() > 0;
@@ -86,18 +86,22 @@ void SetState(int targetState, bool showOsd) {
             // Avoid invalid (SystemUsesLightTheme=1, ColorPrevalence=1) state on Windows 11
             // that can cause taskbar/Start color mismatches when switching Dark -> Light.
             if (ReadRegKey(L"ColorPrevalence", 0) == 1) {
-                s_restoreColorPrevalenceOnDark = true;
+                g_Settings.restoreColorPrevalenceOnDark = true;
+                g_Settings.Save();
                 WriteRegKey(L"ColorPrevalence", 0);
             }
         } else if (targetState == 0) {
             // Restore the user's taskbar/Start accent color preference when returning to Dark mode.
-            if (s_restoreColorPrevalenceOnDark.exchange(false)) {
+            if (g_Settings.restoreColorPrevalenceOnDark) {
+                g_Settings.restoreColorPrevalenceOnDark = false;
+                g_Settings.Save();
                 WriteRegKey(L"ColorPrevalence", 1);
             }
         }
         WriteRegKey(L"SystemUsesLightTheme", (DWORD)targetState);
     }
 
+    s_lastObservedState.store(targetState);
     TrayIcon::SyncUI();
     OnSettingsThemeChanged();
 
@@ -245,7 +249,7 @@ bool HasNoOsdSwitch(const wchar_t* cmdLine) {
     return false;
 }
 
-void OnSettingChange(LPARAM lParam) {
+void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
     bool shouldSync = false;
     if (lParam == 0) {
         shouldSync = true;
@@ -261,7 +265,9 @@ void OnSettingChange(LPARAM lParam) {
     }
     if (shouldSync) {
         ULONGLONG now = GetTickCount64();
-        if (GetState() != 0 && (now - s_lastToggleTick > 2000)) {
+        int newState = GetState();
+        int prevState = s_lastObservedState.exchange(newState);
+        if (allowOverrideClear && prevState == 0 && newState != 0 && (now - s_lastToggleTick > 2000)) {
             ScheduleManager::ClearPowerDarkOverride();
         }
         TrayIcon::SyncUI();

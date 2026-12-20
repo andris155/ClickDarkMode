@@ -240,8 +240,10 @@ static int GetScheduleOnlyDesiredState() {
 
             if (riseM < setM) {
                 return (nowM >= riseM && nowM < setM) ? 1 : 0;
-            } else {
+            } else if (setM < riseM) {
                 return (nowM >= setM && nowM < riseM) ? 0 : 1;
+            } else {
+                return -1;
             }
         } else if (times.isPolarNight) {
             return 0;
