@@ -268,7 +268,17 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 SetupBackdrop(isDark);
             }
-            RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(winrt::Microsoft::UI::Colors::Transparent()));
+            if (m_acrylicController)
+            {
+                RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(winrt::Microsoft::UI::Colors::Transparent()));
+            }
+            else
+            {
+                winrt::Windows::UI::Color solidBg = isDark
+                    ? winrt::Microsoft::UI::ColorHelper::FromArgb(255, 44, 44, 44)
+                    : winrt::Microsoft::UI::ColorHelper::FromArgb(255, 243, 243, 243);
+                RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(solidBg));
+            }
         }
         else
         {

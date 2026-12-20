@@ -631,14 +631,13 @@ void SyncUI() {
     if (cx <= 0) cx = 16;
     if (cy <= 0) cy = 16;
 
+    HICON hOldIconToDestroy = NULL;
     bool iconChanged = (!s_hCurrentIcon || s_activeIconFile != targetFile ||
                         s_activeIconNumber != targetNum || s_activeIconCx != cx || s_activeIconCy != cy);
     if (iconChanged) {
         HICON hNewIcon = LoadIconResource(targetFile, targetNum, cx, cy);
         if (hNewIcon) {
-            if (s_hCurrentIcon) {
-                DestroyIcon(s_hCurrentIcon);
-            }
+            hOldIconToDestroy = s_hCurrentIcon;
             s_hCurrentIcon = hNewIcon;
             s_nid.hIcon = s_hCurrentIcon;
             s_activeIconFile = targetFile;
@@ -660,6 +659,10 @@ void SyncUI() {
     if (s_isInstalled && (iconChanged || tipChanged)) {
         s_nid.uFlags = (iconChanged ? NIF_ICON : 0) | (tipChanged ? (NIF_TIP | NIF_SHOWTIP) : 0);
         Shell_NotifyIconW(NIM_MODIFY, &s_nid);
+    }
+
+    if (hOldIconToDestroy) {
+        DestroyIcon(hOldIconToDestroy);
     }
 }
 

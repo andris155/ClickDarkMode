@@ -1445,7 +1445,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 auto strong = weakThis.get();
                 if (!strong) return;
                 strong->m_updateCheckInProgress = false;
-                if (strong->m_isAppExiting || strong->m_isClosing) return;
+                if (strong->IsExiting() || strong->m_isClosing) return;
 
                 strong->CheckUpdatesButton().IsEnabled(true);
                 strong->CheckUpdatesButtonText().Text(g_Loc.Get(L"Update_BtnCheck", L"Check for updates"));
@@ -1520,14 +1520,13 @@ namespace winrt::ThemeSwitcherApp::implementation
         auto weakThis = get_weak();
         auto lastPct = std::make_shared<int>(-1);
 
-        std::thread([weakThis, dispatcher, releaseCopy, lastPct]()
+        auto exiting = m_isAppExiting;
+
+        std::thread([weakThis, dispatcher, releaseCopy, lastPct, exiting]()
         {
-            auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct](uint64_t downloaded, uint64_t total) -> bool
+            auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct, exiting](uint64_t downloaded, uint64_t total) -> bool
             {
-                if (auto s = weakThis.get())
-                {
-                    if (s->m_isAppExiting) return false;
-                }
+                if (exiting && exiting->load()) return false;
                 if (total > 0)
                 {
                     int pct = static_cast<int>((downloaded * 100ULL) / total);
@@ -1538,7 +1537,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                         dispatcher.TryEnqueue([weakThis, pct]()
                         {
                             auto strong = weakThis.get();
-                            if (!strong || strong->m_isAppExiting || strong->m_isClosing) return;
+                            if (!strong || strong->IsExiting() || strong->m_isClosing) return;
                             strong->UpdateDownloadProgressBar().IsIndeterminate(false);
                             strong->UpdateDownloadProgressBar().Value(static_cast<double>(pct));
                             std::wstring tmpl = g_Loc.Get(L"Update_StatusDownloading", L"Downloading update... %d%%");
@@ -1556,7 +1555,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                     auto strong = weakThis.get();
                     if (!strong) return;
                     strong->m_updateDownloadInProgress = false;
-                    if (strong->m_isAppExiting || strong->m_isClosing) return;
+                    if (strong->IsExiting() || strong->m_isClosing) return;
                     strong->UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
                     strong->DownloadInstallUpdateButton().IsEnabled(true);
                     strong->CheckUpdatesButton().IsEnabled(true);
@@ -1574,7 +1573,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             dispatcher.TryEnqueue([weakThis]()
             {
                 auto strong = weakThis.get();
-                if (!strong || strong->m_isAppExiting || strong->m_isClosing) return;
+                if (!strong || strong->IsExiting() || strong->m_isClosing) return;
                 strong->UpdateDownloadProgressBar().IsIndeterminate(true);
                 strong->DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_StatusApplying", L"Preparing update and restarting ClickDarkMode..."));
             });
@@ -1591,7 +1590,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 }
                 if (!strong) return;
                 strong->m_updateDownloadInProgress = false;
-                if (strong->m_isAppExiting || strong->m_isClosing) return;
+                if (strong->IsExiting() || strong->m_isClosing) return;
                 strong->UpdateDownloadProgressBar().IsIndeterminate(false);
                 strong->UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
                 strong->DownloadInstallUpdateButton().IsEnabled(true);
@@ -2331,7 +2330,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                     dq.TryEnqueue([weakThis, isDark, result, ok]()
                     {
                         auto strong = weakThis.get();
-                        if (!strong || strong->m_isClosing || strong->m_isAppExiting) return;
+                        if (!strong || strong->m_isClosing || strong->IsExiting()) return;
                         if (ok && result->picked)
                         {
                             std::wstring& tf = isDark ? g_Settings.darkIconFile : g_Settings.iconFile;
@@ -3327,7 +3326,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             dq.TryEnqueue([this, lifetime, succeeded, canceled]()
             {
-                if (m_isClosing || m_isAppExiting) return;
+                if (m_isClosing || IsExiting()) return;
                 ExportSettingsButton().IsEnabled(true);
                 ImportSettingsButton().IsEnabled(true);
                 if (!canceled)
@@ -3379,7 +3378,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             dq.TryEnqueue([this, lifetime, succeeded, canceled]()
             {
-                if (m_isClosing || m_isAppExiting) return;
+                if (m_isClosing || IsExiting()) return;
                 ExportSettingsButton().IsEnabled(true);
                 ImportSettingsButton().IsEnabled(true);
                 if (!canceled)
@@ -3411,7 +3410,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (!dq) return;
             dq.TryEnqueue([this, lifetime, severity, titleKey, titleDef, msgKey, msgDef]()
             {
-                if (m_isClosing || m_isAppExiting) return;
+                if (m_isClosing || IsExiting()) return;
                 LocationStatusInfoBar().Severity(severity);
                 LocationStatusInfoBar().Title(g_Loc.Get(titleKey, titleDef));
                 LocationStatusInfoBar().Message(g_Loc.Get(msgKey, msgDef));
@@ -3460,7 +3459,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 dq.TryEnqueue([this, lifetime, lat, lon]()
                 {
-                    if (m_isClosing || m_isAppExiting) return;
+                    if (m_isClosing || IsExiting()) return;
                     m_isUpdatingUI = true;
                     g_Settings.scheduleLatitude = lat;
                     g_Settings.scheduleLongitude = lon;

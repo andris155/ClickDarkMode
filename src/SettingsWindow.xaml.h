@@ -4,6 +4,7 @@
 #include "SettingsWindow.xaml.g.h"
 #include "UpdateManager.h"
 #include <atomic>
+#include <memory>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 
@@ -30,7 +31,8 @@ namespace winrt::ThemeSwitcherApp::implementation
         void HandleCapturedKey(UINT vkCode, UINT mods);
         void UpdateCaptureHint(UINT mods);
         void UpdateHotkeyButtonPreviews();
-        void SetExiting(bool exiting) { m_isAppExiting = exiting; }
+        void SetExiting(bool exiting) { m_isAppExiting->store(exiting); }
+        bool IsExiting() const { return m_isAppExiting->load(); }
         bool IsClosing() const { return m_isClosing; }
         void SetClosing(bool closing) { m_isClosing = closing; }
 
@@ -82,7 +84,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool m_isCapturing{ false };
         int m_captureTarget{ 0 }; // 0 = Toggle, 1 = Force Dark, 2 = Force Light
         bool m_isUpdatingUI{ false };
-        std::atomic<bool> m_isAppExiting{ false };
+        std::shared_ptr<std::atomic<bool>> m_isAppExiting{ std::make_shared<std::atomic<bool>>(false) };
         bool m_isClosing{ false };
         bool m_trayTabLoaded{ false };
         bool m_scheduleTabLoaded{ false };

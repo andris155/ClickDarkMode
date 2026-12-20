@@ -264,22 +264,15 @@ namespace UpdateManager
             return out;
         }
 
-        std::wstring EscapeBatchPercent(const std::wstring& s)
+        bool WriteUtf8BomScript(const std::filesystem::path& path, const std::wstring& content)
         {
-            std::wstring out;
-            out.reserve(s.size() + 4);
-            for (wchar_t ch : s)
-            {
-                if (ch == L'%')
-                {
-                    out.append(L"%%");
-                }
-                else
-                {
-                    out.push_back(ch);
-                }
-            }
-            return out;
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            if (!out) return false;
+            static constexpr unsigned char kBom[3] = { 0xEF, 0xBB, 0xBF };
+            out.write(reinterpret_cast<const char*>(kBom), sizeof(kBom));
+            std::string utf8 = WideToUtf8(content);
+            out.write(utf8.data(), static_cast<std::streamsize>(utf8.size()));
+            return out.good();
         }
 
         std::wstring GetJsonString(const winrt::Windows::Data::Json::JsonObject& obj, const wchar_t* key)
@@ -1012,49 +1005,40 @@ namespace UpdateManager
 
         if (release.mode == UpdateMode::InstallerMsi)
         {
-            // Launch a tiny detached cmd helper that waits briefly, runs msiexec /passive (which triggers UAC if needed),
-            // and relaunches ClickDarkMode once the upgrade succeeds.
+            // Launch a tiny detached PowerShell helper that waits for this PID to exit,
+            // runs msiexec /passive (which triggers UAC if needed), and relaunches ClickDarkMode.
+            // Uses UTF-8 with BOM so non-ASCII usernames/paths work reliably without cmd.exe chcp bugs.
             std::filesystem::path tempDir = GetUpdateTempDir();
             std::filesystem::create_directories(tempDir, ec);
-            std::filesystem::path scriptPath = tempDir / L"apply_msi_update.cmd";
+            std::filesystem::path scriptPath = tempDir / L"apply_msi_update.ps1";
             DWORD pid = GetCurrentProcessId();
 
-            std::wstring batDownloadedPath = EscapeBatchPercent(downloadedPath);
-            std::wstring batExePath = EscapeBatchPercent(exePath);
+            std::wstring psDownloadedPath = EscapePowerShellSingleQuoted(downloadedPath);
+            std::wstring psExePath = EscapePowerShellSingleQuoted(exePath);
 
             std::wstringstream ss;
-            ss << L"@echo off\r\n"
-               << L"chcp 65001 >nul\r\n"
-               << L"setlocal\r\n"
-               << L":wait\r\n"
-               << L"set \"RUNNING=\"\r\n"
-               << L"for /f \"tokens=2 delims=,\" %%P in ('tasklist /FI \"PID eq " << pid << L"\" /NH /FO CSV 2^>NUL') do if \"%%~P\"==\"" << pid << L"\" set \"RUNNING=1\"\r\n"
-               << L"if defined RUNNING (\r\n"
-               << L"  ping -n 2 127.0.0.1 >NUL\r\n"
-               << L"  goto wait\r\n"
-               << L")\r\n"
-               << L"msiexec.exe /i \"" << batDownloadedPath << L"\" /passive /norestart\r\n"
-               << L"set \"ERR=%ERRORLEVEL%\"\r\n"
-               << L"if \"%ERR%\"==\"0\" start \"\" \"" << batExePath << L"\"\r\n"
-               << L"if \"%ERR%\"==\"3010\" start \"\" \"" << batExePath << L"\"\r\n"
-               << L"del /q \"" << batDownloadedPath << L"\" >NUL 2>&1\r\n"
-               << L"(goto) 2>nul & del \"%~f0\"\r\n";
+            ss << L"$ErrorActionPreference = 'SilentlyContinue'\r\n"
+               << L"try { Wait-Process -Id " << pid << L" -ErrorAction SilentlyContinue } catch {}\r\n"
+               << L"$msi = '" << psDownloadedPath << L"'\r\n"
+               << L"$exe = '" << psExePath << L"'\r\n"
+               << L"$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('\"' + $msi + '\"'), '/passive', '/norestart') -Wait -PassThru\r\n"
+               << L"if ($p -and ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010)) {\r\n"
+               << L"  Start-Process -FilePath $exe\r\n"
+               << L"}\r\n"
+               << L"Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue\r\n"
+               << L"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n";
 
-            std::ofstream out(scriptPath, std::ios::binary | std::ios::trunc);
-            if (!out)
+            if (!WriteUtf8BomScript(scriptPath, ss.str()))
             {
                 result.errorMessage = L"Failed to create updater helper script.";
                 return result;
             }
-            std::string scriptUtf8 = WideToUtf8(ss.str());
-            out.write(scriptUtf8.data(), static_cast<std::streamsize>(scriptUtf8.size()));
-            out.close();
 
-            std::wstring scriptParams = L"/c \"" + scriptPath.wstring() + L"\"";
+            std::wstring scriptParams = L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath.wstring() + L"\"";
             SHELLEXECUTEINFOW sei{};
             sei.cbSize = sizeof(sei);
             sei.lpVerb = L"open";
-            sei.lpFile = L"cmd.exe";
+            sei.lpFile = L"powershell.exe";
             sei.lpParameters = scriptParams.c_str();
             sei.nShow = SW_HIDE;
             if (!ShellExecuteExW(&sei))
@@ -1098,49 +1082,41 @@ namespace UpdateManager
             }
 
             std::filesystem::path appDir = std::filesystem::path(exePath).parent_path();
-            std::filesystem::path scriptPath = tempDir / L"apply_portable_update.cmd";
+            std::filesystem::path scriptPath = tempDir / L"apply_portable_update.ps1";
             DWORD pid = GetCurrentProcessId();
 
-            std::wstring batExtractDir = EscapeBatchPercent(extractDir.wstring());
-            std::wstring batAppDir = EscapeBatchPercent(appDir.wstring());
-            std::wstring batExePath = EscapeBatchPercent(exePath);
-            std::wstring batDownloadedPath = EscapeBatchPercent(downloadedPath);
+            std::wstring psExtractDir = EscapePowerShellSingleQuoted(extractDir.wstring());
+            std::wstring psAppDir = EscapePowerShellSingleQuoted(appDir.wstring());
+            std::wstring psExePath = EscapePowerShellSingleQuoted(exePath);
+            std::wstring psDownloadedPath = EscapePowerShellSingleQuoted(downloadedPath);
 
             std::wstringstream ss;
-            ss << L"@echo off\r\n"
-               << L"chcp 65001 >nul\r\n"
-               << L"setlocal\r\n"
-               << L":wait\r\n"
-               << L"set \"RUNNING=\"\r\n"
-               << L"for /f \"tokens=2 delims=,\" %%P in ('tasklist /FI \"PID eq " << pid << L"\" /NH /FO CSV 2^>NUL') do if \"%%~P\"==\"" << pid << L"\" set \"RUNNING=1\"\r\n"
-               << L"if defined RUNNING (\r\n"
-               << L"  ping -n 2 127.0.0.1 >NUL\r\n"
-               << L"  goto wait\r\n"
-               << L")\r\n"
-               << L"robocopy \"" << batExtractDir << L"\" \"" << batAppDir << L"\" /E /IS /IT /R:5 /W:1 /XF settings.ini *.log >NUL\r\n"
-               << L"set \"ERR=%ERRORLEVEL%\"\r\n"
-               << L"start \"\" \"" << batExePath << L"\"\r\n"
-               << L"if %ERR% LSS 8 (\r\n"
-               << L"  rmdir /s /q \"" << batExtractDir << L"\" >NUL 2>&1\r\n"
-               << L"  del /q \"" << batDownloadedPath << L"\" >NUL 2>&1\r\n"
-               << L")\r\n"
-               << L"(goto) 2>nul & del \"%~f0\"\r\n";
+            ss << L"$ErrorActionPreference = 'SilentlyContinue'\r\n"
+               << L"try { Wait-Process -Id " << pid << L" -ErrorAction SilentlyContinue } catch {}\r\n"
+               << L"$src = '" << psExtractDir << L"'\r\n"
+               << L"$dst = '" << psAppDir << L"'\r\n"
+               << L"$exe = '" << psExePath << L"'\r\n"
+               << L"$zip = '" << psDownloadedPath << L"'\r\n"
+               << L"& robocopy.exe $src $dst /E /IS /IT /R:5 /W:1 /XF settings.ini *.log | Out-Null\r\n"
+               << L"$err = $LASTEXITCODE\r\n"
+               << L"Start-Process -FilePath $exe\r\n"
+               << L"if ($err -lt 8) {\r\n"
+               << L"  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue\r\n"
+               << L"  Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue\r\n"
+               << L"}\r\n"
+               << L"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n";
 
-            std::ofstream out(scriptPath, std::ios::binary | std::ios::trunc);
-            if (!out)
+            if (!WriteUtf8BomScript(scriptPath, ss.str()))
             {
                 result.errorMessage = L"Failed to create portable update helper script.";
                 return result;
             }
-            std::string scriptUtf8 = WideToUtf8(ss.str());
-            out.write(scriptUtf8.data(), static_cast<std::streamsize>(scriptUtf8.size()));
-            out.close();
 
-            std::wstring scriptParams = L"/c \"" + scriptPath.wstring() + L"\"";
+            std::wstring scriptParams = L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath.wstring() + L"\"";
             SHELLEXECUTEINFOW sei{};
             sei.cbSize = sizeof(sei);
             sei.lpVerb = L"open";
-            sei.lpFile = L"cmd.exe";
+            sei.lpFile = L"powershell.exe";
             sei.lpParameters = scriptParams.c_str();
             sei.nShow = SW_HIDE;
             if (!ShellExecuteExW(&sei))
