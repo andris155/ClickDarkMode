@@ -109,10 +109,59 @@ public:
     static bool IsFullscreenOrPresentationActive() {
         QUERY_USER_NOTIFICATION_STATE qstate = (QUERY_USER_NOTIFICATION_STATE)0;
         if (SUCCEEDED(SHQueryUserNotificationState(&qstate))) {
-            return (qstate == QUNS_RUNNING_D3D_FULL_SCREEN ||
-                    qstate == QUNS_PRESENTATION_MODE);
+            if (qstate == QUNS_RUNNING_D3D_FULL_SCREEN ||
+                qstate == QUNS_PRESENTATION_MODE) {
+                return true;
+            }
         }
-        return false;
+
+        // Supplement with borderless-fullscreen foreground window detection
+        // (covers DX12 flip-model games and fullscreen browser/video players)
+        HWND hFg = GetForegroundWindow();
+        if (!hFg || !IsWindowVisible(hFg) || IsIconic(hFg)) {
+            return false;
+        }
+
+        DWORD fgPid = 0;
+        GetWindowThreadProcessId(hFg, &fgPid);
+        if (fgPid == GetCurrentProcessId()) {
+            return false;
+        }
+
+        wchar_t className[64] = { 0 };
+        if (GetClassNameW(hFg, className, ARRAYSIZE(className)) > 0) {
+            if (_wcsicmp(className, L"Progman") == 0 ||
+                _wcsicmp(className, L"WorkerW") == 0 ||
+                _wcsicmp(className, L"Shell_TrayWnd") == 0 ||
+                _wcsicmp(className, L"Shell_SecondaryTrayWnd") == 0) {
+                return false;
+            }
+        }
+
+        LONG_PTR style = GetWindowLongPtrW(hFg, GWL_STYLE);
+        if (IsZoomed(hFg) && (style & WS_CAPTION)) {
+            return false; // Standard maximized window (e.g. with auto-hidden taskbar)
+        }
+
+        RECT rcWnd = { 0 };
+        if (!GetWindowRect(hFg, &rcWnd)) {
+            return false;
+        }
+
+        HMONITOR hMon = MonitorFromWindow(hFg, MONITOR_DEFAULTTONEAREST);
+        if (!hMon) {
+            return false;
+        }
+
+        MONITORINFO mi = { sizeof(mi) };
+        if (!GetMonitorInfoW(hMon, &mi)) {
+            return false;
+        }
+
+        return (rcWnd.left <= mi.rcMonitor.left &&
+                rcWnd.top <= mi.rcMonitor.top &&
+                rcWnd.right >= mi.rcMonitor.right &&
+                rcWnd.bottom >= mi.rcMonitor.bottom);
     }
 
 private:

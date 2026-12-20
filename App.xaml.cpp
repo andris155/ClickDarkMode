@@ -30,6 +30,8 @@
 #include <strsafe.h>
 #include <roerrorapi.h>
 #include <dbt.h>
+#include <wtsapi32.h>
+#pragma comment(lib, "wtsapi32.lib")
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.Windows.AppNotifications.h>
 #include <winrt/Microsoft.Windows.AppNotifications.Builder.h>
@@ -364,6 +366,17 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             return 0;
         }
 
+        case WM_WTSSESSION_CHANGE:
+        {
+            if (wParam == WTS_SESSION_UNLOCK)
+            {
+                ScheduleManager::OnPowerResume();
+                ThemeHelper::GetAccentColors(true);
+                ThemeManager::OnSettingChange(0);
+            }
+            return 0;
+        }
+
         case WM_CLOSE:
         {
             ExitApp();
@@ -390,6 +403,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 s_uiColorChangedSubscribed = false;
             }
             s_uiSettings = nullptr;
+            WTSUnRegisterSessionNotification(hwnd);
             ScheduleManager::Uninit();
             TrayIcon::Remove();
             HotkeyManager::Unregister(hwnd);
@@ -517,6 +531,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             if (g_hMainWnd)
             {
+                WTSRegisterSessionNotification(g_hMainWnd, NOTIFY_FOR_THIS_SESSION);
                 TrayIcon::Init(g_hMainWnd);
                 HotkeyManager::Register(g_hMainWnd);
                 g_OverlayWindow.Create();

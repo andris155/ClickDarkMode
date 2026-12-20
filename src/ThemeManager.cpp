@@ -98,7 +98,7 @@ void SetState(int targetState, bool showOsd) {
                 WM_SETTINGCHANGE,
                 0,
                 (LPARAM)L"ImmersiveColorSet",
-                SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG,
+                SMTO_ABORTIFHUNG,
                 1500,
                 &dwResult
             );
@@ -109,7 +109,7 @@ void SetState(int targetState, bool showOsd) {
                 WM_THEMECHANGED,
                 0,
                 0,
-                SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG,
+                SMTO_ABORTIFHUNG,
                 1500,
                 &dwResult
             );
@@ -120,7 +120,7 @@ void SetState(int targetState, bool showOsd) {
                 WM_SYSCOLORCHANGE,
                 0,
                 0,
-                SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG,
+                SMTO_ABORTIFHUNG,
                 1000,
                 &dwResult
             );
@@ -131,7 +131,7 @@ void SetState(int targetState, bool showOsd) {
                 WM_SETTINGCHANGE,
                 0,
                 (LPARAM)L"WindowsThemeElement",
-                SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG,
+                SMTO_ABORTIFHUNG,
                 1000,
                 &dwResult
             );

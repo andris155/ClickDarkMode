@@ -342,13 +342,15 @@ void CheckPowerRules(bool triggeredByToggleChange) {
 
     if (batteryJustActivated || energySaverJustActivated) {
         if (ThemeManager::GetState() != 0) {
+            if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
+                return;
+            }
             ThemeManager::SetState(0, g_Settings.scheduleShowOsd);
             s_switchedToDarkByPower = true;
         }
         s_lastEvaluatedState = 0;
     } else if (powerReleased && !anyPowerRuleActive) {
         bool wasSwitchedByPower = s_switchedToDarkByPower;
-        s_switchedToDarkByPower = false;
 
         if (!wasSwitchedByPower) {
             return;
@@ -357,12 +359,19 @@ void CheckPowerRules(bool triggeredByToggleChange) {
         int schedDesired = GetScheduleOnlyDesiredState();
         if (schedDesired == 0) {
             // Schedule is enabled and currently in Dark mode period: stay Dark
+            s_switchedToDarkByPower = false;
             s_lastEvaluatedState = 0;
             return;
         }
 
         if (ThemeManager::GetState() != 1) {
+            if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
+                return;
+            }
+            s_switchedToDarkByPower = false;
             ThemeManager::SetState(1, g_Settings.scheduleShowOsd);
+        } else {
+            s_switchedToDarkByPower = false;
         }
         if (schedDesired == 1) {
             s_lastEvaluatedState = 1;
