@@ -213,8 +213,13 @@ namespace UpdateManager
             std::vector<UCHAR> buffer(64 * 1024);
             DWORD bytesRead = 0;
             bool ok = true;
-            while (ReadFile(hFile, buffer.data(), static_cast<DWORD>(buffer.size()), &bytesRead, nullptr))
+            for (;;)
             {
+                if (!ReadFile(hFile, buffer.data(), static_cast<DWORD>(buffer.size()), &bytesRead, nullptr))
+                {
+                    ok = false;
+                    break;
+                }
                 if (bytesRead == 0) break;
                 if (!BCRYPT_SUCCESS(BCryptHashData(hHash, buffer.data(), bytesRead, 0)))
                 {
@@ -552,8 +557,14 @@ namespace UpdateManager
         constexpr DWORD kMaxBodySize = 2 * 1024 * 1024;
         std::vector<char> chunk(8192);
         DWORD bytesRead = 0;
-        while (WinHttpReadData(hRequest, chunk.data(), static_cast<DWORD>(chunk.size()), &bytesRead))
+        for (;;)
         {
+            if (!WinHttpReadData(hRequest, chunk.data(), static_cast<DWORD>(chunk.size()), &bytesRead))
+            {
+                result.status = CheckStatus::NetworkError;
+                result.errorMessage = L"Network error while reading GitHub Releases response.";
+                return result;
+            }
             if (bytesRead == 0) break;
             if (bodyUtf8.size() + bytesRead > kMaxBodySize)
             {
@@ -898,10 +909,16 @@ namespace UpdateManager
         DWORD bytesRead = 0;
         uint64_t downloaded = 0;
         bool cancelled = false;
+        bool readOk = true;
         bool writeOk = true;
 
-        while (WinHttpReadData(hRequest, buffer.data(), static_cast<DWORD>(buffer.size()), &bytesRead))
+        for (;;)
         {
+            if (!WinHttpReadData(hRequest, buffer.data(), static_cast<DWORD>(buffer.size()), &bytesRead))
+            {
+                readOk = false;
+                break;
+            }
             if (bytesRead == 0) break;
             DWORD bytesWritten = 0;
             if (!WriteFile(hFile, buffer.data(), bytesRead, &bytesWritten, nullptr) || bytesWritten != bytesRead)
@@ -925,7 +942,7 @@ namespace UpdateManager
             return result;
         }
 
-        if (!writeOk || downloaded == 0 || (totalBytes > 0 && downloaded != totalBytes))
+        if (!readOk || !writeOk || downloaded == 0 || (totalBytes > 0 && downloaded != totalBytes))
         {
             std::filesystem::remove(partPath, ec);
             result.errorMessage = L"Download was incomplete or interrupted.";

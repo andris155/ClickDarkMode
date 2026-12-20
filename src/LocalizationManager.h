@@ -15,6 +15,28 @@ public:
     std::wstring Get(const std::wstring& key, const std::wstring& fallback = L"") const;
     std::wstring GetWindowsDisplayLanguage() const;
 
+    static std::wstring FormatString(std::wstring tmpl, const std::wstring& arg) {
+        size_t pos = tmpl.find(L"%s");
+        if (pos != std::wstring::npos) {
+            tmpl.replace(pos, 2, arg);
+        }
+        return tmpl;
+    }
+
+    static std::wstring FormatPercent(std::wstring tmpl, int value) {
+        size_t pos = tmpl.find(L"%d");
+        if (pos != std::wstring::npos) {
+            std::wstring valStr = std::to_wstring(value);
+            tmpl.replace(pos, 2, valStr);
+        }
+        size_t pctPos = 0;
+        while ((pctPos = tmpl.find(L"%%", pctPos)) != std::wstring::npos) {
+            tmpl.replace(pctPos, 2, L"%");
+            pctPos += 1;
+        }
+        return tmpl;
+    }
+
     struct LanguageItem {
         std::wstring code;        // "default", "en-US", "hu-HU", etc.
         std::wstring displayName; // "Follow Windows", "English (United States)", etc.

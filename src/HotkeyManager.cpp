@@ -38,6 +38,27 @@ std::wstring GetKeyDisplayName(UINT vk) {
         case VK_DOWN:    return L"Down";
         case VK_LEFT:    return L"Left";
         case VK_RIGHT:   return L"Right";
+        case VK_NUMPAD0: return L"Numpad0";
+        case VK_NUMPAD1: return L"Numpad1";
+        case VK_NUMPAD2: return L"Numpad2";
+        case VK_NUMPAD3: return L"Numpad3";
+        case VK_NUMPAD4: return L"Numpad4";
+        case VK_NUMPAD5: return L"Numpad5";
+        case VK_NUMPAD6: return L"Numpad6";
+        case VK_NUMPAD7: return L"Numpad7";
+        case VK_NUMPAD8: return L"Numpad8";
+        case VK_NUMPAD9: return L"Numpad9";
+        case VK_MULTIPLY: return L"NumpadMult";
+        case VK_ADD:      return L"NumpadAdd";
+        case VK_SUBTRACT: return L"NumpadSub";
+        case VK_DECIMAL:  return L"NumpadDot";
+        case VK_DIVIDE:   return L"NumpadDiv";
+        case VK_CAPITAL:  return L"CapsLock";
+        case VK_NUMLOCK:  return L"NumLock";
+        case VK_SCROLL:   return L"ScrollLock";
+        case VK_PAUSE:    return L"Pause";
+        case VK_SNAPSHOT: return L"PrintScreen";
+        case VK_APPS:     return L"AppsKey";
         case VK_OEM_3:   return L"`";
         case VK_OEM_MINUS: return L"-";
         case VK_OEM_PLUS:  return L"=";
@@ -111,6 +132,30 @@ static UINT ParseKeyName(const std::wstring& keyName) {
     if (lower == L"down") return VK_DOWN;
     if (lower == L"left") return VK_LEFT;
     if (lower == L"right") return VK_RIGHT;
+    if (lower == L"capslock") return VK_CAPITAL;
+    if (lower == L"numlock") return VK_NUMLOCK;
+    if (lower == L"scrolllock") return VK_SCROLL;
+    if (lower == L"pause") return VK_PAUSE;
+    if (lower == L"printscreen" || lower == L"prtsc") return VK_SNAPSHOT;
+    if (lower == L"appskey" || lower == L"apps") return VK_APPS;
+    if (lower == L"numpadmult" || lower == L"numpad*") return VK_MULTIPLY;
+    if (lower == L"numpadadd" || lower == L"numpad+") return VK_ADD;
+    if (lower == L"numpadsub" || lower == L"numpad-") return VK_SUBTRACT;
+    if (lower == L"numpaddot" || lower == L"numpad.") return VK_DECIMAL;
+    if (lower == L"numpaddiv" || lower == L"numpad/") return VK_DIVIDE;
+    if (lower.rfind(L"numpad", 0) == 0 && lower.length() == 7 && lower[6] >= L'0' && lower[6] <= L'9') {
+        return VK_NUMPAD0 + (lower[6] - L'0');
+    }
+    if (lower.rfind(L"key", 0) == 0 && lower.length() > 3) {
+        try {
+            std::wstring suffix = lower.substr(3);
+            size_t idx = 0;
+            int vkNum = std::stoi(suffix, &idx);
+            if (idx == suffix.length() && vkNum >= 1 && vkNum <= 254) {
+                return (UINT)vkNum;
+            }
+        } catch (...) {}
+    }
 
     return 0;
 }
@@ -157,7 +202,12 @@ std::wstring FormatAhkHotkey(UINT vk, UINT fsModifiers) {
     } else if (vk >= VK_F1 && vk <= VK_F24) {
         str += L"F" + std::to_wstring(vk - VK_F1 + 1);
     } else {
-        str += GetKeyDisplayName(vk);
+        std::wstring name = GetKeyDisplayName(vk);
+        if (ParseKeyName(name) == vk) {
+            str += name;
+        } else {
+            str += L"Key" + std::to_wstring(vk);
+        }
     }
     return str;
 }

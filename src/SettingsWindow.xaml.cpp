@@ -1381,9 +1381,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         m_hasAvailableUpdate = true;
 
         std::wstring titleTmpl = g_Loc.Get(L"Update_StatusAvailableTitle", L"Update available: v%s");
-        wchar_t titleBuf[160] = {};
-        swprintf_s(titleBuf, titleTmpl.c_str(), release.version.c_str());
-        UpdateAvailableTitleText().Text(titleBuf);
+        UpdateAvailableTitleText().Text(LocalizationManager::FormatString(titleTmpl, release.version));
 
         std::wstring modeLabel = (release.mode == UpdateManager::UpdateMode::PortableZip)
             ? g_Loc.Get(L"Update_ModePortable", L"Portable ZIP")
@@ -1396,9 +1394,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         else
         {
             std::wstring descTmpl = g_Loc.Get(L"Update_StatusAvailableDesc", L"A newer version is ready to download from GitHub Releases (%s).");
-            wchar_t descBuf[256] = {};
-            swprintf_s(descBuf, descTmpl.c_str(), modeLabel.c_str());
-            UpdateAvailableDescText().Text(descBuf);
+            UpdateAvailableDescText().Text(LocalizationManager::FormatString(descTmpl, modeLabel));
             DownloadInstallUpdateButton().Visibility(Visibility::Visible);
         }
 
@@ -1471,11 +1467,9 @@ namespace winrt::ThemeSwitcherApp::implementation
                     {
                         std::wstring tmpl = g_Loc.Get(L"Update_StatusUpToDate", L"ClickDarkMode is up to date (v%s).");
                         std::wstring curVer = UpdateManager::GetEffectiveCurrentVersion();
-                        wchar_t buf[160] = {};
-                        swprintf_s(buf, tmpl.c_str(), curVer.c_str());
                         strong->UpdateStatusInfoBar().Severity(InfoBarSeverity::Success);
                         strong->UpdateStatusInfoBar().Title(g_Loc.Get(L"Update_CheckTitle", L"Software Updates"));
-                        strong->UpdateStatusInfoBar().Message(buf);
+                        strong->UpdateStatusInfoBar().Message(LocalizationManager::FormatString(tmpl, curVer));
                         strong->UpdateStatusInfoBar().Margin({ 0, 0, 0, 4 });
                         strong->UpdateStatusInfoBar().IsOpen(true);
                     }
@@ -1545,9 +1539,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                             strong->UpdateDownloadProgressBar().IsIndeterminate(false);
                             strong->UpdateDownloadProgressBar().Value(static_cast<double>(pct));
                             std::wstring tmpl = g_Loc.Get(L"Update_StatusDownloading", L"Downloading update... %d%%");
-                            wchar_t buf[160] = {};
-                            swprintf_s(buf, tmpl.c_str(), pct);
-                            strong->DownloadInstallUpdateButtonText().Text(buf);
+                            strong->DownloadInstallUpdateButtonText().Text(LocalizationManager::FormatPercent(tmpl, pct));
                         });
                     }
                 }
