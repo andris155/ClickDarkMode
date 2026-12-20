@@ -34,7 +34,8 @@ inline int GetCurrentTzOffsetMinutes() {
 
 inline SolarTimes Calculate(double lat, double lon, const SYSTEMTIME& stLocal) {
     SolarTimes result;
-    if (!std::isfinite(lat) || !std::isfinite(lon)) {
+    if (!std::isfinite(lat) || !std::isfinite(lon) ||
+        lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) {
         return result;
     }
     const double pi = 3.14159265358979323846;

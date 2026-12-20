@@ -26,7 +26,7 @@ int ReadRegKey(const wchar_t* valueName, int defaultValue) {
     DWORD dwSize = sizeof(dwValue);
     LONG lRes = RegGetValueW(HKEY_CURRENT_USER, REG_PERSONALIZE, valueName, RRF_RT_REG_DWORD, NULL, &dwValue, &dwSize);
     if (lRes == ERROR_SUCCESS) {
-        return (int)(dwValue & 1);
+        return (dwValue != 0) ? 1 : 0;
     }
     return defaultValue;
 }

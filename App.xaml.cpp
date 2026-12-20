@@ -49,6 +49,7 @@ static winrt::event_token s_suspendStatusToken{};
 static bool s_powerManagerSubscribed = false;
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_gpuResetTimer{ nullptr };
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_resumeDebounceTimer{ nullptr };
+static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_deferredThemeSyncTimer{ nullptr };
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_autoUpdateTimer{ nullptr };
 static winrt::event_token s_appNotificationToken{};
 static bool s_appNotificationRegistered = false;
@@ -194,6 +195,31 @@ static void ScheduleResumeDebounce(int delayMs = 750)
     s_resumeDebounceTimer.Start();
 }
 
+static void ScheduleDeferredThemeSync(int delayMs = 250)
+{
+    if (!s_deferredThemeSyncTimer)
+    {
+        auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+        if (!dq) return;
+        s_deferredThemeSyncTimer = dq.CreateTimer();
+        s_deferredThemeSyncTimer.IsRepeating(false);
+        s_deferredThemeSyncTimer.Tick([](auto&&, auto&&)
+        {
+            if (!g_hMainWnd) return;
+            if (ThemeManager::IsBusy())
+            {
+                s_deferredThemeSyncTimer.Start();
+                return;
+            }
+            ThemeHelper::GetAccentColors(true);
+            ThemeManager::OnSettingChange(0, false);
+        });
+    }
+    s_deferredThemeSyncTimer.Stop();
+    s_deferredThemeSyncTimer.Interval(std::chrono::milliseconds(delayMs));
+    s_deferredThemeSyncTimer.Start();
+}
+
 static void UnsubscribePowerManager()
 {
     if (s_powerManagerSubscribed)
@@ -255,20 +281,29 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
         {
             if (ThemeManager::IsBusy())
             {
-                return 0; // Suppress echo while applying our own theme change
+                ScheduleDeferredThemeSync();
+                return 0; // Coalesce echo while applying our own theme change
             }
             ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(lParam);
             return 0;
         }
 
-        case WM_THEMECHANGED:
         case WM_DWMCOLORIZATIONCOLORCHANGED:
+        {
+            // ThemeManager does not broadcast WM_DWMCOLORIZATIONCOLORCHANGED; always refresh accent colors
+            ThemeHelper::GetAccentColors(true);
+            ThemeManager::OnSettingChange(0, false);
+            return 0;
+        }
+
+        case WM_THEMECHANGED:
         case WM_SYSCOLORCHANGE:
         {
             if (ThemeManager::IsBusy())
             {
-                return 0; // Suppress echo while applying our own theme change
+                ScheduleDeferredThemeSync();
+                return 0; // Coalesce echo while applying our own theme change
             }
             ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0, uMsg == WM_THEMECHANGED); // Explicit fallback sync: lParam is numeric, not a string
@@ -416,6 +451,11 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             {
                 try { s_resumeDebounceTimer.Stop(); } catch (...) {}
                 s_resumeDebounceTimer = nullptr;
+            }
+            if (s_deferredThemeSyncTimer)
+            {
+                try { s_deferredThemeSyncTimer.Stop(); } catch (...) {}
+                s_deferredThemeSyncTimer = nullptr;
             }
             if (s_autoUpdateTimer)
             {
