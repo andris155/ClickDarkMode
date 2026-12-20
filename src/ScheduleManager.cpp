@@ -406,7 +406,7 @@ void OnPowerResume() {
     s_hasAcDcOverride = false;
     s_hasEnergySaverOverride = false;
     CheckPowerRules(false);
-    Refresh();
+    Refresh(false);
 }
 
 void ClearPowerDarkOverride() {

@@ -15,6 +15,7 @@ static const wchar_t* REG_PERSONALIZE = L"Software\\Microsoft\\Windows\\CurrentV
 static std::atomic<int> s_activeBroadcasts{ 0 };
 static std::atomic<uint64_t> s_broadcastGeneration{ 0 };
 static std::atomic<ULONGLONG> s_lastToggleTick{ 0 };
+static std::atomic<ULONGLONG> s_lastBroadcastEndTick{ 0 };
 static std::atomic<int> s_lastObservedState{ -2 };
 
 bool IsBusy() {
@@ -95,7 +96,9 @@ void SetState(int targetState, bool showOsd) {
             if (g_Settings.restoreColorPrevalenceOnDark) {
                 g_Settings.restoreColorPrevalenceOnDark = false;
                 g_Settings.Save();
-                WriteRegKey(L"ColorPrevalence", 1);
+                if (ReadRegKey(L"ColorPrevalence", 0) == 0) {
+                    WriteRegKey(L"ColorPrevalence", 1);
+                }
             }
         }
         WriteRegKey(L"SystemUsesLightTheme", (DWORD)targetState);
@@ -114,7 +117,10 @@ void SetState(int targetState, bool showOsd) {
         std::thread([switchesSystem, gen]()
         {
             struct ActiveGuard {
-                ~ActiveGuard() { s_activeBroadcasts.fetch_sub(1); }
+                ~ActiveGuard() {
+                    s_lastBroadcastEndTick.store(GetTickCount64());
+                    s_activeBroadcasts.fetch_sub(1);
+                }
             } guard;
 
             auto isSuperseded = [gen]() {
@@ -283,7 +289,11 @@ void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
         ULONGLONG now = GetTickCount64();
         int newState = GetState();
         int prevState = s_lastObservedState.exchange(newState);
-        if (allowOverrideClear && prevState != -2 && prevState != newState && (now - s_lastToggleTick > 2000)) {
+        ULONGLONG lastToggle = s_lastToggleTick.load();
+        ULONGLONG lastBroadcastEnd = s_lastBroadcastEndTick.load();
+        ULONGLONG lastSelfTick = (lastToggle > lastBroadcastEnd) ? lastToggle : lastBroadcastEnd;
+        if (allowOverrideClear && prevState != -2 && prevState != newState && !IsBusy() &&
+            (lastSelfTick == 0 || (now >= lastSelfTick && (now - lastSelfTick > 2000)))) {
             ScheduleManager::ClearPowerDarkOverride();
         }
         TrayIcon::SyncUI();
