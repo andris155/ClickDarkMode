@@ -399,6 +399,13 @@ void OnPowerResume() {
 
 void ClearPowerDarkOverride() {
     s_switchedToDarkByPower = false;
+    if (s_powerRuleDeferred) {
+        s_powerRuleDeferred = false;
+        s_lastOnBattery = IsOnBatteryOnly();
+        s_lastEnergySaver = IsEnergySaverEnabled();
+        s_powerInitialized = true;
+        UpdateScheduleTimer();
+    }
     int desired = GetDesiredThemeState();
     if (desired != -1) {
         s_manualOverrideDesiredState = desired;

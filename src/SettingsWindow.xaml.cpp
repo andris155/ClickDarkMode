@@ -438,11 +438,13 @@ namespace winrt::ThemeSwitcherApp::implementation
                                 g_Settings.settingsWindowWidth = sz.Width;
                                 g_Settings.settingsWindowHeight = sz.Height;
                                 g_Settings.settingsWindowMaximized = false;
+                                m_pendingSave = true;
                             }
                         }
                         else if (state == Microsoft::UI::Windowing::OverlappedPresenterState::Maximized)
                         {
                             g_Settings.settingsWindowMaximized = true;
+                            m_pendingSave = true;
                         }
                     }
                 });
@@ -3259,6 +3261,7 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         g_Loc.SetLanguage(g_Settings.language);
         ScheduleManager::Refresh(true);
+        ScheduleManager::CheckPowerRules(true);
         UpdateLocalizedStrings();
         PopulateLanguageList();
         LoadSettingsToUI();

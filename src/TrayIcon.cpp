@@ -44,6 +44,9 @@ static NOTIFYICONDATAW s_nid = { sizeof(s_nid) };
 static HICON s_hCurrentIcon = NULL;
 static std::wstring s_activeIconFile = L"";
 static int s_activeIconNumber = 0;
+static int s_activeIconCx = 0;
+static int s_activeIconCy = 0;
+static std::wstring s_activeTip;
 static bool s_isInstalled = false;
 
 // WinUI 3 Tray Menu flyout & anchor window (ClickBrightness design)
@@ -547,6 +550,15 @@ bool Init(HWND hWnd) {
     s_nid.uCallbackMessage = WM_APP_TRAYMSG;
     s_nid.uVersion = NOTIFYICON_VERSION_4;
 
+    // Reset cached icon/tooltip state so re-initialization (e.g. after TaskbarCreated)
+    // always repopulates s_nid.hIcon and s_nid.szTip before NIM_ADD.
+    s_isInstalled = false;
+    s_activeIconFile.clear();
+    s_activeIconNumber = 0;
+    s_activeIconCx = 0;
+    s_activeIconCy = 0;
+    s_activeTip.clear();
+
     SyncUI();
 
     BOOL bRes = Shell_NotifyIconW(NIM_ADD, &s_nid);
@@ -574,10 +586,6 @@ void Remove() {
         s_hCurrentIcon = NULL;
     }
 }
-
-static int s_activeIconCx = 0;
-static int s_activeIconCy = 0;
-static std::wstring s_activeTip;
 
 void SyncUI() {
     int state = ThemeManager::GetState();

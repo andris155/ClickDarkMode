@@ -427,7 +427,8 @@ namespace UpdateManager
                 if (!readNumber(patch)) return false;
             }
         }
-        return true;
+        while (pos < versionStr.size() && std::iswspace(versionStr[pos])) pos++;
+        return pos == versionStr.size();
     }
 
     std::wstring GetEffectiveCurrentVersion()
