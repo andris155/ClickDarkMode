@@ -49,7 +49,9 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     }
 
     // Check for help switch
-    if (pCmdLine && (wcsstr(pCmdLine, L"--help") || wcsstr(pCmdLine, L"-h") || wcsstr(pCmdLine, L"/?")))
+    if (ThemeManager::HasCliSwitch(pCmdLine, L"--help") ||
+        ThemeManager::HasCliSwitch(pCmdLine, L"-h") ||
+        ThemeManager::HasCliSwitch(pCmdLine, L"/?"))
     {
         MessageBoxW(NULL,
             L"ClickDarkMode Command-Line Options:\n\n"
@@ -66,7 +68,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     }
 
     // Check for status switch
-    if (pCmdLine && wcsstr(pCmdLine, L"--status"))
+    if (ThemeManager::HasCliSwitch(pCmdLine, L"--status"))
     {
         g_Settings.Load();
         int appsLight = ThemeManager::ReadRegKey(L"AppsUseLightTheme", 1);
@@ -104,7 +106,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
     }
 
     // Check for exit switch upfront: if running, signal exit; if not running, exit cleanly without launching
-    if (pCmdLine && (wcsstr(pCmdLine, L"--exit") || wcsstr(pCmdLine, L"-e")))
+    if (ThemeManager::HasCliSwitch(pCmdLine, L"--exit") || ThemeManager::HasCliSwitch(pCmdLine, L"-e"))
     {
         HANDLE hEvt = OpenEventW(EVENT_MODIFY_STATE, FALSE, EVENT_NAME_EXIT);
         if (hEvt)
@@ -155,12 +157,13 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 
     if (alreadyRunning)
     {
-        if (pCmdLine && (wcsstr(pCmdLine, L"--sim-battery") || wcsstr(pCmdLine, L"--sim-ac")))
+        if (ThemeManager::HasCliSwitch(pCmdLine, L"--sim-battery") ||
+            ThemeManager::HasCliSwitch(pCmdLine, L"--sim-ac"))
         {
             HWND hExisting = FindWindowW(L"ClickDarkMode_MessageWndClass", NULL);
             if (hExisting)
             {
-                bool simBattery = (wcsstr(pCmdLine, L"--sim-battery") != nullptr);
+                bool simBattery = ThemeManager::HasCliSwitch(pCmdLine, L"--sim-battery");
                 PostMessageW(hExisting, WM_APP + 11, simBattery ? 1 : 0, 0);
             }
             if (hMutex) CloseHandle(hMutex);
@@ -168,19 +171,19 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
         }
 
         const wchar_t* targetEvent = nullptr;
-        if (pCmdLine && (wcsstr(pCmdLine, L"--dark") || wcsstr(pCmdLine, L"-d")))
+        if (ThemeManager::HasCliSwitch(pCmdLine, L"--dark") || ThemeManager::HasCliSwitch(pCmdLine, L"-d"))
         {
             targetEvent = EVENT_NAME_DARK;
         }
-        else if (pCmdLine && (wcsstr(pCmdLine, L"--light") || wcsstr(pCmdLine, L"-l")))
+        else if (ThemeManager::HasCliSwitch(pCmdLine, L"--light") || ThemeManager::HasCliSwitch(pCmdLine, L"-l"))
         {
             targetEvent = EVENT_NAME_LIGHT;
         }
-        else if (pCmdLine && (wcsstr(pCmdLine, L"--toggle") || wcsstr(pCmdLine, L"-t")))
+        else if (ThemeManager::HasCliSwitch(pCmdLine, L"--toggle") || ThemeManager::HasCliSwitch(pCmdLine, L"-t"))
         {
             targetEvent = EVENT_NAME_TOGGLE;
         }
-        else if (pCmdLine && (wcsstr(pCmdLine, L"--settings") || wcsstr(pCmdLine, L"-s")))
+        else if (ThemeManager::HasCliSwitch(pCmdLine, L"--settings") || ThemeManager::HasCliSwitch(pCmdLine, L"-s"))
         {
             targetEvent = EVENT_NAME_SHOW_SETTINGS;
         }

@@ -704,10 +704,10 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             // Check command line for --settings / -s, --dark / -d, --light / -l, or --toggle / -t
             LPWSTR cmdLine = GetCommandLineW();
-            bool openSettings = (cmdLine && (wcsstr(cmdLine, L"--settings") || wcsstr(cmdLine, L"-s")));
-            bool darkImmediate = (cmdLine && (wcsstr(cmdLine, L"--dark") || wcsstr(cmdLine, L"-d")));
-            bool lightImmediate = (cmdLine && (wcsstr(cmdLine, L"--light") || wcsstr(cmdLine, L"-l")));
-            bool toggleImmediate = (cmdLine && (wcsstr(cmdLine, L"--toggle") || wcsstr(cmdLine, L"-t")));
+            bool openSettings = ThemeManager::HasCliSwitch(cmdLine, L"--settings") || ThemeManager::HasCliSwitch(cmdLine, L"-s");
+            bool darkImmediate = ThemeManager::HasCliSwitch(cmdLine, L"--dark") || ThemeManager::HasCliSwitch(cmdLine, L"-d");
+            bool lightImmediate = ThemeManager::HasCliSwitch(cmdLine, L"--light") || ThemeManager::HasCliSwitch(cmdLine, L"-l");
+            bool toggleImmediate = ThemeManager::HasCliSwitch(cmdLine, L"--toggle") || ThemeManager::HasCliSwitch(cmdLine, L"-t");
             bool noOsd = ThemeManager::HasNoOsdSwitch(cmdLine);
 
             if (openSettings)
@@ -716,10 +716,12 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
             else if (darkImmediate)
             {
+                ScheduleManager::ClearPowerDarkOverride();
                 ThemeManager::SetState(0, !noOsd && g_Settings.osdIconClickEnabled);
             }
             else if (lightImmediate)
             {
+                ScheduleManager::ClearPowerDarkOverride();
                 ThemeManager::SetState(1, !noOsd && g_Settings.osdIconClickEnabled);
             }
             else if (toggleImmediate)

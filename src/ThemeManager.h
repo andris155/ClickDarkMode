@@ -11,6 +11,7 @@ namespace ThemeManager {
     int GetNextToggleState();
     void Toggle(bool fromHotkey = false, bool forceNoOsd = false);
     void SetState(int targetState, bool showOsd = false);
+    bool HasCliSwitch(const wchar_t* cmdLine, const wchar_t* switchName);
     bool HasNoOsdSwitch(const wchar_t* cmdLine);
     void OnSettingChange(LPARAM lParam, bool allowOverrideClear = true);
     std::wstring GetTooltipText();

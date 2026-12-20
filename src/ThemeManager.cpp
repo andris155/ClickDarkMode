@@ -226,8 +226,9 @@ void Toggle(bool fromHotkey, bool forceNoOsd) {
     SetState(nextState, showOsd);
 }
 
-bool HasNoOsdSwitch(const wchar_t* cmdLine) {
-    if (!cmdLine) return false;
+bool HasCliSwitch(const wchar_t* cmdLine, const wchar_t* switchName) {
+    if (!cmdLine || !switchName || !*switchName) return false;
+    size_t switchLen = wcslen(switchName);
     const wchar_t* p = cmdLine;
     while (*p) {
         while (*p == L' ' || *p == L'\t') ++p;
@@ -241,12 +242,17 @@ bool HasNoOsdSwitch(const wchar_t* cmdLine) {
             while (*p && *p != L' ' && *p != L'\t') ++p;
         }
         size_t len = (size_t)(p - start);
-        if ((len == 8 && _wcsnicmp(start, L"--no-osd", 8) == 0) ||
-            (len == 7 && (_wcsnicmp(start, L"-no-osd", 7) == 0 || _wcsnicmp(start, L"/no-osd", 7) == 0))) {
+        if (len == switchLen && _wcsnicmp(start, switchName, switchLen) == 0) {
             return true;
         }
     }
     return false;
+}
+
+bool HasNoOsdSwitch(const wchar_t* cmdLine) {
+    return HasCliSwitch(cmdLine, L"--no-osd") ||
+           HasCliSwitch(cmdLine, L"-no-osd") ||
+           HasCliSwitch(cmdLine, L"/no-osd");
 }
 
 void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
