@@ -74,11 +74,13 @@ void SetState(int targetState, bool showOsd) {
         g_OverlayWindow.PreArm(targetState ^ 1, g_Settings.target);
     }
 
+    bool switchesSystem = (g_Settings.target == L"System" || g_Settings.target == L"Both");
+
     if (g_Settings.target == L"Apps" || g_Settings.target == L"Both") {
         WriteRegKey(L"AppsUseLightTheme", (DWORD)targetState);
     }
 
-    if (g_Settings.target == L"System" || g_Settings.target == L"Both") {
+    if (switchesSystem) {
         WriteRegKey(L"SystemUsesLightTheme", (DWORD)targetState);
     }
 
@@ -88,7 +90,7 @@ void SetState(int targetState, bool showOsd) {
     // Broadcast theme change notification to all top-level windows asynchronously
     // in a worker thread so the main UI thread never stalls and OSD displays instantly!
     try {
-        std::thread([targetState]()
+        std::thread([targetState, switchesSystem]()
         {
             DWORD_PTR dwResult = 0;
 
@@ -135,6 +137,20 @@ void SetState(int targetState, bool showOsd) {
                 1000,
                 &dwResult
             );
+
+            // 3b. Re-sync taskbar/shell color prevalence on Windows 11 when System theme changes
+            // (without modifying the user's accent color or ColorPrevalence registry setting)
+            if (switchesSystem) {
+                SendMessageTimeoutW(
+                    HWND_BROADCAST,
+                    WM_SETTINGCHANGE,
+                    0,
+                    (LPARAM)L"UserColorPrevalence",
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    &dwResult
+                );
+            }
 
             // 4. Directly target Task Manager (which uses both Win32 command bar and WinUI island)
             EnumWindows([](HWND hWnd, LPARAM) -> BOOL {
