@@ -20,8 +20,9 @@ std::wstring GetIniFilePath() {
         std::wstring localIni = exeDir + L"\\settings.ini";
         std::wstring portableMarker = exeDir + L"\\portable.txt";
 
-        if (GetFileAttributesW(localIni.c_str()) != INVALID_FILE_ATTRIBUTES ||
-            GetFileAttributesW(portableMarker.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        if (GetFileAttributesW(portableMarker.c_str()) != INVALID_FILE_ATTRIBUTES ||
+            (!IsInstalledInProgramFiles() &&
+             GetFileAttributesW(localIni.c_str()) != INVALID_FILE_ATTRIBUTES)) {
             return localIni;
         }
     }
@@ -128,6 +129,9 @@ bool SetStartWithWindows(bool enable) {
 } // namespace Config
 
 namespace {
+
+std::wstring g_lastSavedIniPath;
+std::wstring g_lastSavedIniContent;
 
 bool HasRecognizedIniSection(const std::wstring& iniPath) {
     WritePrivateProfileStringW(NULL, NULL, NULL, iniPath.c_str()); // Flush cache
@@ -423,6 +427,8 @@ void AppSettings::ResetToDefaults() {
 void AppSettings::Load() {
     std::wstring ini = Config::GetIniFilePath();
     LoadFromIniPath(*this, ini, true);
+    g_lastSavedIniPath.clear();
+    g_lastSavedIniContent.clear();
     g_Loc.SetLanguage(language);
 }
 
@@ -430,14 +436,17 @@ void AppSettings::Save() {
     std::wstring ini = Config::GetIniFilePath();
     std::wstring content = SerializeIni(*this, true);
 
-    static std::wstring s_lastSavedContent;
-    if (content != s_lastSavedContent || GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    if (ini != g_lastSavedIniPath ||
+        content != g_lastSavedIniContent ||
+        GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
         if (WriteUtf16File(ini, content)) {
-            s_lastSavedContent = std::move(content);
+            g_lastSavedIniPath = ini;
+            g_lastSavedIniContent = std::move(content);
         }
     }
 
-    if (Config::IsInstalledInProgramFiles()) {
+    if (Config::IsInstalledInProgramFiles() &&
+        Config::IsStartWithWindowsEnabled() != startWithWindows) {
         Config::SetStartWithWindows(startWithWindows);
     }
 }
@@ -465,6 +474,8 @@ bool AppSettings::ImportFromFile(const std::wstring& filePath) {
     }
 
     LoadFromIniPath(*this, filePath, false);
+    g_lastSavedIniPath.clear();
+    g_lastSavedIniContent.clear();
     g_Loc.SetLanguage(language);
     Save();
     return true;
