@@ -77,9 +77,12 @@ void SetState(int targetState, bool showOsd) {
     }
 
     bool switchesSystem = (g_Settings.target == L"System" || g_Settings.target == L"Both");
+    bool writeOk = true;
 
     if (g_Settings.target == L"Apps" || g_Settings.target == L"Both") {
-        WriteRegKey(L"AppsUseLightTheme", (DWORD)targetState);
+        if (!WriteRegKey(L"AppsUseLightTheme", (DWORD)targetState)) {
+            writeOk = false;
+        }
     }
 
     if (switchesSystem) {
@@ -87,21 +90,34 @@ void SetState(int targetState, bool showOsd) {
             // Avoid invalid (SystemUsesLightTheme=1, ColorPrevalence=1) state on Windows 11
             // that can cause taskbar/Start color mismatches when switching Dark -> Light.
             if (ReadRegKey(L"ColorPrevalence", 0) == 1) {
-                g_Settings.restoreColorPrevalenceOnDark = true;
-                g_Settings.Save();
-                WriteRegKey(L"ColorPrevalence", 0);
-            }
-        } else if (targetState == 0) {
-            // Restore the user's taskbar/Start accent color preference when returning to Dark mode.
-            if (g_Settings.restoreColorPrevalenceOnDark) {
-                g_Settings.restoreColorPrevalenceOnDark = false;
-                g_Settings.Save();
-                if (ReadRegKey(L"ColorPrevalence", 0) == 0) {
-                    WriteRegKey(L"ColorPrevalence", 1);
+                if (WriteRegKey(L"ColorPrevalence", 0)) {
+                    g_Settings.restoreColorPrevalenceOnDark = true;
+                    g_Settings.Save();
                 }
             }
         }
-        WriteRegKey(L"SystemUsesLightTheme", (DWORD)targetState);
+        if (!WriteRegKey(L"SystemUsesLightTheme", (DWORD)targetState)) {
+            writeOk = false;
+        } else if (targetState == 0) {
+            // Restore the user's taskbar/Start accent color preference when returning to Dark mode.
+            if (g_Settings.restoreColorPrevalenceOnDark) {
+                if (ReadRegKey(L"ColorPrevalence", 0) == 0) {
+                    if (WriteRegKey(L"ColorPrevalence", 1)) {
+                        g_Settings.restoreColorPrevalenceOnDark = false;
+                        g_Settings.Save();
+                    }
+                } else {
+                    g_Settings.restoreColorPrevalenceOnDark = false;
+                    g_Settings.Save();
+                }
+            }
+        }
+    }
+
+    if (!writeOk) {
+        SyncObservedState();
+        TrayIcon::SyncUI();
+        return;
     }
 
     s_lastObservedState.store(targetState);

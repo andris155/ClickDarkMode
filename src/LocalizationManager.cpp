@@ -20,6 +20,7 @@ LocalizationManager::LocalizationManager()
 }
 
 std::wstring LocalizationManager::GetWindowsDisplayLanguage() const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     try {
         auto languages = winrt::Windows::System::UserProfile::GlobalizationPreferences::Languages();
         if (languages && languages.Size() > 0) {
@@ -35,8 +36,8 @@ std::wstring LocalizationManager::GetWindowsDisplayLanguage() const {
                 for (auto const& lang : languages) {
                     std::wstring code = lang.c_str();
                     size_t dashPos = code.find(L'-');
-                    if (dashPos != std::wstring::npos) {
-                        std::wstring prefix = code.substr(0, dashPos);
+                    std::wstring prefix = (dashPos != std::wstring::npos) ? code.substr(0, dashPos) : code;
+                    if (!prefix.empty()) {
                         for (const auto& entry : fs::directory_iterator(m_langDir)) {
                             if (entry.is_regular_file() && entry.path().extension() == L".json") {
                                 std::wstring stem = entry.path().stem().wstring();
@@ -240,11 +241,15 @@ static std::wstring UnescapeJsonString(const std::wstring& s) {
             else if (next == L'n') out += L'\n';
             else if (next == L'r') out += L'\r';
             else if (next == L't') out += L'\t';
+            else if (next == L'b') out += L'\b';
+            else if (next == L'f') out += L'\f';
             else if (next == L'u' && i + 4 < s.size()) {
                 wchar_t hex[5] = { s[i+1], s[i+2], s[i+3], s[i+4], 0 };
                 wchar_t* end = nullptr;
                 long val = wcstol(hex, &end, 16);
-                out += (wchar_t)val;
+                if (end == hex + 4 && val > 0 && val <= 0xFFFF) {
+                    out += static_cast<wchar_t>(val);
+                }
                 i += 4;
             } else {
                 out += next;
@@ -485,8 +490,8 @@ void LocalizationManager::SetLanguage(const std::wstring& langCode) {
     std::wstring c, n;
     if (!LoadLanguageFile(targetFile, m_strings, c, n)) {
         size_t dash = m_effectiveLang.find(L'-');
-        if (dash != std::wstring::npos) {
-            std::wstring baseLang = m_effectiveLang.substr(0, dash);
+        std::wstring baseLang = (dash != std::wstring::npos) ? m_effectiveLang.substr(0, dash) : m_effectiveLang;
+        if (!baseLang.empty()) {
             try {
                 for (const auto& entry : fs::directory_iterator(m_langDir)) {
                     if (entry.is_regular_file() && entry.path().extension() == L".json") {

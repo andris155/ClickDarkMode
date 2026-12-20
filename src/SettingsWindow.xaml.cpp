@@ -268,6 +268,17 @@ namespace winrt::ThemeSwitcherApp::implementation
     SettingsWindow::~SettingsWindow()
     {
         StopCapture(false);
+        if (m_saveDebounceTimer)
+        {
+            try
+            {
+                m_saveDebounceTimer.Stop();
+                if (m_saveDebounceToken.value != 0) m_saveDebounceTimer.Tick(m_saveDebounceToken);
+            }
+            catch (...) {}
+            m_saveDebounceToken = {};
+            m_saveDebounceTimer = nullptr;
+        }
         FlushPendingSave();
         if (m_hwnd)
         {
@@ -675,9 +686,13 @@ namespace winrt::ThemeSwitcherApp::implementation
                 m_saveDebounceTimer = dq.CreateTimer();
                 m_saveDebounceTimer.IsRepeating(false);
                 m_saveDebounceTimer.Interval(std::chrono::milliseconds(250));
-                m_saveDebounceTimer.Tick([this](auto&&, auto&&)
+                auto weak = get_weak();
+                m_saveDebounceToken = m_saveDebounceTimer.Tick([weak](auto&&, auto&&)
                 {
-                    FlushPendingSave();
+                    if (auto strong = weak.get(); strong && !strong->m_isClosing)
+                    {
+                        strong->FlushPendingSave();
+                    }
                 });
             }
         }
@@ -1821,8 +1836,10 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             if (entry.targetControl)
             {
-                auto weak = get_weak();
-                this->DispatcherQueue().TryEnqueue([weak, ctrl = entry.targetControl]()
+                if (auto dq = this->DispatcherQueue())
+                {
+                    auto weak = get_weak();
+                    dq.TryEnqueue([weak, ctrl = entry.targetControl]()
                 {
                     auto strong = weak.get();
                     if (!strong || strong->m_isClosing) return;
@@ -1839,6 +1856,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                     }
                     catch (...) {}
                 });
+                }
             }
         };
 
@@ -2727,7 +2745,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         OpenReleasePageButton().Click([this](auto&&, auto&&)
         {
-            if (!m_availableUpdate.htmlUrl.empty())
+            if (!m_availableUpdate.htmlUrl.empty() && IsSafeWebUrl(m_availableUpdate.htmlUrl))
             {
                 ShellExecuteW(nullptr, L"open", m_availableUpdate.htmlUrl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             }
@@ -2739,6 +2757,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         SkipUpdateButton().Click([this](auto&&, auto&&)
         {
+            if (m_updateDownloadInProgress) return;
             if (!m_availableUpdate.version.empty())
             {
                 g_Settings.skippedUpdateVersion = m_availableUpdate.version;
@@ -3646,7 +3665,14 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (m_hasAvailableUpdate && !m_availableUpdate.releaseNotes.empty())
         {
-            ShowUpdateAvailableUI(m_availableUpdate);
+            if (m_updateDownloadInProgress)
+            {
+                RenderMarkdownReleaseNotes(UpdateReleaseNotesPanel(), m_availableUpdate.releaseNotes);
+            }
+            else
+            {
+                ShowUpdateAvailableUI(m_availableUpdate);
+            }
         }
     }
 
@@ -3720,7 +3746,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             if (pThis->m_isCapturing)
             {
-                pThis->StopCapture();
+                pThis->StopCapture(!pThis->m_isClosing);
             }
         }
         else if (uMsg == WM_GETMINMAXINFO)
@@ -3810,7 +3836,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                             auto weak = instance->get_weak();
                             dq.TryEnqueue([weak, newMods]()
                             {
-                                if (auto strong = weak.get())
+                                if (auto strong = weak.get(); strong && !strong->m_isClosing && !strong->IsExiting())
                                 {
                                     strong->UpdateCaptureHint(newMods);
                                 }
@@ -3828,7 +3854,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                             auto weak = instance->get_weak();
                             dq.TryEnqueue([weak, vkCode, capturedMods]()
                             {
-                                if (auto strong = weak.get())
+                                if (auto strong = weak.get(); strong && !strong->m_isClosing && !strong->IsExiting())
                                 {
                                     strong->HandleCapturedKey(vkCode, capturedMods);
                                 }
@@ -3867,6 +3893,10 @@ namespace winrt::ThemeSwitcherApp::implementation
         UpdateCaptureHint(0);
 
         s_hKeyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandleW(NULL), 0);
+        if (!s_hKeyboardHook)
+        {
+            StopCapture(true);
+        }
     }
 
     void SettingsWindow::StopCapture(bool updateUi)
@@ -4008,7 +4038,8 @@ void OnSettingsThemeChanged()
         if (impl && !impl->IsClosing())
         {
             auto dq = impl->DispatcherQueue();
-            if (dq && !dq.HasThreadAccess())
+            if (!dq) return;
+            if (!dq.HasThreadAccess())
             {
                 auto weak = impl->get_weak();
                 dq.TryEnqueue([weak]()

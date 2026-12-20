@@ -294,6 +294,7 @@ winrt::Windows::Foundation::IAsyncOperation<bool> PickIconFileAsync(HWND hWndPar
             if (_wcsicmp(ext.c_str(), L".dll") == 0 ||
                 _wcsicmp(ext.c_str(), L".exe") == 0 ||
                 _wcsicmp(ext.c_str(), L".icl") == 0) {
+                if (!IsWindow(hWndParent)) co_return false;
                 std::wstring chosenFile = path;
                 int chosenNum = 1;
                 if (PickIcon(hWndParent, chosenFile, chosenNum)) {
@@ -313,6 +314,7 @@ winrt::Windows::Foundation::IAsyncOperation<bool> PickIconFileAsync(HWND hWndPar
     }
     catch (...) {
         // Fallback to shell32 PickIconDlg if Windows App SDK picker is unavailable
+        if (!IsWindow(hWndParent)) co_return false;
         std::wstring chosenFile = result->file;
         int chosenNum = result->number;
         if (PickIcon(hWndParent, chosenFile, chosenNum)) {
@@ -538,7 +540,9 @@ static void InitTrayMenu() {
         // Reset so pre-activation does not block the user's first click
         s_lastMenuCloseTick = 0;
         s_isMenuOpen = false;
-    } catch (...) {}
+    } catch (...) {
+        CloseTrayMenu();
+    }
 }
 
 bool Init(HWND hWnd) {
@@ -563,7 +567,7 @@ bool Init(HWND hWnd) {
     SyncUI();
 
     BOOL bRes = Shell_NotifyIconW(NIM_ADD, &s_nid);
-    if (!bRes && GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (!bRes) {
         bRes = Shell_NotifyIconW(NIM_MODIFY, &s_nid);
     }
     if (bRes) {
@@ -734,8 +738,10 @@ void ShowContextMenu() {
             iconW = rcIcon.right - rcIcon.left;
             iconH = rcIcon.bottom - rcIcon.top;
         } else {
-            POINT pt;
-            GetCursorPos(&pt);
+            POINT pt = {};
+            if (!GetCursorPos(&pt)) {
+                return;
+            }
             iconX = pt.x - 16;
             iconY = pt.y - 16;
             iconW = 32;

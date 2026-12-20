@@ -208,24 +208,31 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (winrt::Microsoft::UI::Composition::SystemBackdrops::DesktopAcrylicController::IsSupported())
         {
-            m_acrylicController = winrt::Microsoft::UI::Composition::SystemBackdrops::DesktopAcrylicController();
-            if (!m_backdropConfig)
+            try
             {
-                m_backdropConfig = winrt::Microsoft::UI::Composition::SystemBackdrops::SystemBackdropConfiguration();
+                m_acrylicController = winrt::Microsoft::UI::Composition::SystemBackdrops::DesktopAcrylicController();
+                if (!m_backdropConfig)
+                {
+                    m_backdropConfig = winrt::Microsoft::UI::Composition::SystemBackdrops::SystemBackdropConfiguration();
+                }
+
+                // Force IsInputActive(true) permanently so compositor never reverts to opaque black
+                m_backdropConfig.IsInputActive(true);
+
+                m_backdropConfig.Theme(isDark ?
+                    winrt::Microsoft::UI::Composition::SystemBackdrops::SystemBackdropTheme::Dark :
+                    winrt::Microsoft::UI::Composition::SystemBackdrops::SystemBackdropTheme::Light);
+
+                auto target = this->try_as<winrt::Microsoft::UI::Composition::ICompositionSupportsSystemBackdrop>();
+                if (target)
+                {
+                    m_acrylicController.AddSystemBackdropTarget(target);
+                    m_acrylicController.SetSystemBackdropConfiguration(m_backdropConfig);
+                }
             }
-
-            // Force IsInputActive(true) permanently so compositor never reverts to opaque black
-            m_backdropConfig.IsInputActive(true);
-
-            m_backdropConfig.Theme(isDark ?
-                winrt::Microsoft::UI::Composition::SystemBackdrops::SystemBackdropTheme::Dark :
-                winrt::Microsoft::UI::Composition::SystemBackdrops::SystemBackdropTheme::Light);
-
-            auto target = this->try_as<winrt::Microsoft::UI::Composition::ICompositionSupportsSystemBackdrop>();
-            if (target)
+            catch (...)
             {
-                m_acrylicController.AddSystemBackdropTarget(target);
-                m_acrylicController.SetSystemBackdropConfiguration(m_backdropConfig);
+                DetachBackdrop();
             }
         }
 
@@ -644,18 +651,21 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             m_hideTimer = dq.CreateTimer();
             m_hideTimer.IsRepeating(false);
-            m_hideTimer.Tick([this](auto&&, auto&&)
+            auto weak = get_weak();
+            m_hideTimerToken = m_hideTimer.Tick([weak](auto&&, auto&&)
             {
+                auto strong = weak.get();
+                if (!strong || !strong->m_hwnd || !strong->m_hideTimer) return;
                 ULONGLONG now = GetTickCount64();
-                if (now < m_hideAfterTick)
+                if (now < strong->m_hideAfterTick)
                 {
-                    int remaining = static_cast<int>(m_hideAfterTick - now);
+                    int remaining = static_cast<int>(strong->m_hideAfterTick - now);
                     if (remaining < 30) remaining = 30;
-                    m_hideTimer.Interval(std::chrono::milliseconds(remaining));
-                    m_hideTimer.Start();
+                    strong->m_hideTimer.Interval(std::chrono::milliseconds(remaining));
+                    strong->m_hideTimer.Start();
                     return;
                 }
-                HideWindow();
+                strong->HideWindow();
             });
         }
         if (!m_uncloakTimer)
@@ -663,15 +673,18 @@ namespace winrt::ThemeSwitcherApp::implementation
             m_uncloakTimer = dq.CreateTimer();
             m_uncloakTimer.IsRepeating(false);
             m_uncloakTimer.Interval(std::chrono::milliseconds(16));
-            m_uncloakTimer.Tick([this](auto&&, auto&&)
+            auto weak = get_weak();
+            m_uncloakTimerToken = m_uncloakTimer.Tick([weak](auto&&, auto&&)
             {
-                if (m_hwnd && m_isVisible)
+                auto strong = weak.get();
+                if (!strong) return;
+                if (strong->m_hwnd && strong->m_isVisible)
                 {
                     BOOL cloak = FALSE;
-                    DwmSetWindowAttribute(m_hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+                    DwmSetWindowAttribute(strong->m_hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
                     if (g_Settings.osdAnimationEnabled)
                     {
-                        StartShowAnimation();
+                        strong->StartShowAnimation();
                     }
                 }
             });
@@ -742,8 +755,28 @@ namespace winrt::ThemeSwitcherApp::implementation
     void OverlayWindow::DestroyWindow()
     {
         StopAnimation();
-        if (m_hideTimer) m_hideTimer.Stop();
-        if (m_uncloakTimer) m_uncloakTimer.Stop();
+        if (m_hideTimer)
+        {
+            try
+            {
+                m_hideTimer.Stop();
+                if (m_hideTimerToken.value != 0) m_hideTimer.Tick(m_hideTimerToken);
+            }
+            catch (...) {}
+            m_hideTimerToken = {};
+            m_hideTimer = nullptr;
+        }
+        if (m_uncloakTimer)
+        {
+            try
+            {
+                m_uncloakTimer.Stop();
+                if (m_uncloakTimerToken.value != 0) m_uncloakTimer.Tick(m_uncloakTimerToken);
+            }
+            catch (...) {}
+            m_uncloakTimerToken = {};
+            m_uncloakTimer = nullptr;
+        }
         HWND h = m_hwnd;
         m_hwnd = NULL;
         if (m_appWindow)
@@ -790,15 +823,22 @@ namespace winrt::ThemeSwitcherApp::implementation
             return HTTRANSPARENT; // Click-through overlay
         }
 
-        if (uMsg == WM_DPICHANGED && !pThis->m_isVisible)
+        if (uMsg == WM_DPICHANGED)
         {
-            UINT dpi = DpiHelper::GetDpiForDisplayArea(winrt::Microsoft::UI::Windowing::DisplayArea::Primary());
-            if (dpi == 0) dpi = HIWORD(wParam);
+            UINT dpi = HIWORD(wParam);
+            if (!pThis->m_isVisible)
+            {
+                UINT primaryDpi = DpiHelper::GetDpiForDisplayArea(winrt::Microsoft::UI::Windowing::DisplayArea::Primary());
+                if (primaryDpi != 0) dpi = primaryDpi;
+            }
             if (dpi == 0) dpi = 96;
             int width = DpiHelper::Scale(kOsdWidthDip, dpi);
             int height = DpiHelper::Scale(kOsdHeightDip, dpi);
             pThis->m_lastW = width;
             pThis->m_lastH = height;
+            pThis->m_lastX = -999999;
+            pThis->m_lastY = -999999;
+            pThis->m_slideOffset = DpiHelper::Scale(64, dpi);
             SetWindowPos(hWnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
             pThis->RootGrid().UpdateLayout();
             return 0;

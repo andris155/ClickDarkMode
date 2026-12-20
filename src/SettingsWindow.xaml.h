@@ -78,6 +78,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         Microsoft::UI::Windowing::OverlappedPresenter m_windowPresenter{ nullptr };
         Microsoft::UI::Windowing::OverlappedPresenterState m_currentWindowState{ Microsoft::UI::Windowing::OverlappedPresenterState::Restored };
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_saveDebounceTimer{ nullptr };
+        winrt::event_token m_saveDebounceToken{};
         bool m_pendingSave{ false };
         HICON m_hIconBig{ nullptr };
 

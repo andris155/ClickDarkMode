@@ -98,13 +98,28 @@ namespace UpdateManager
 
         std::filesystem::path GetUpdateTempDir()
         {
-            wchar_t tempPath[MAX_PATH] = {};
-            DWORD len = GetTempPathW(MAX_PATH, tempPath);
-            if (len == 0 || len >= MAX_PATH)
+            std::filesystem::path base;
+            wchar_t localAppData[MAX_PATH] = {};
+            DWORD ladLen = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH);
+            if (ladLen > 0 && ladLen < MAX_PATH && localAppData[0] != L'\0')
             {
-                return std::filesystem::temp_directory_path() / L"ClickDarkModeUpdate";
+                base = std::filesystem::path(localAppData) / L"ClickDarkMode" / L"Updates";
             }
-            return std::filesystem::path(tempPath) / L"ClickDarkModeUpdate";
+            else
+            {
+                wchar_t tempPath[MAX_PATH] = {};
+                DWORD len = GetTempPathW(MAX_PATH, tempPath);
+                if (len == 0 || len >= MAX_PATH)
+                {
+                    base = std::filesystem::temp_directory_path();
+                }
+                else
+                {
+                    base = std::filesystem::path(tempPath);
+                }
+            }
+            std::wstring uniqueName = L"ClickDarkModeUpdate-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+            return base / uniqueName;
         }
 
         std::wstring Utf8ToWide(const std::string& utf8)
@@ -131,9 +146,10 @@ namespace UpdateManager
         {
             std::wstring lower = ToLower(host);
             return lower == L"github.com" ||
-                   EndsWithInsensitive(lower, L".github.com") ||
-                   lower == L"githubusercontent.com" ||
-                   EndsWithInsensitive(lower, L".githubusercontent.com");
+                   lower == L"api.github.com" ||
+                   lower == L"objects.githubusercontent.com" ||
+                   lower == L"release-assets.githubusercontent.com" ||
+                   lower == L"github-releases.githubusercontent.com";
         }
 
         bool CrackHttpsUrl(const std::wstring& url, std::wstring& outHost, std::wstring& outPath, INTERNET_PORT& outPort)
@@ -660,7 +676,9 @@ namespace UpdateManager
             info.tagName = latest.tagName;
             info.version = latest.version;
             info.releaseName = latest.name;
-            info.htmlUrl = latest.htmlUrl;
+            info.htmlUrl = (latest.htmlUrl.rfind(L"https://github.com/andris155/ClickDarkMode/", 0) == 0)
+                ? latest.htmlUrl
+                : L"https://github.com/andris155/ClickDarkMode/releases";
             info.mode = DetectUpdateMode();
 
             // Collect release notes for every version strictly newer than currentVer
@@ -774,11 +792,26 @@ namespace UpdateManager
             return result;
         }
 
-        // Prevent path traversal in asset filename
+        // Prevent path traversal and ADS in asset filename
         std::wstring safeName = std::filesystem::path(release.assetName).filename().wstring();
-        if (safeName.empty() || safeName != release.assetName)
+        bool hasBadChar = false;
+        for (wchar_t ch : release.assetName)
+        {
+            if (ch == L':' || ch == L'\\' || ch == L'/' || ch < 32)
+            {
+                hasBadChar = true;
+                break;
+            }
+        }
+        if (safeName.empty() || safeName != release.assetName || safeName == L"." || safeName == L".." || hasBadChar)
         {
             result.errorMessage = L"Invalid asset filename.";
+            return result;
+        }
+
+        if (release.expectedSha256.empty())
+        {
+            result.errorMessage = L"Update package is missing a required SHA-256 digest.";
             return result;
         }
 
@@ -961,7 +994,12 @@ namespace UpdateManager
             return result;
         }
 
-        if (!release.expectedSha256.empty())
+        if (release.expectedSha256.empty())
+        {
+            std::filesystem::remove(partPath, ec);
+            result.errorMessage = L"Update package is missing a required SHA-256 digest.";
+            return result;
+        }
         {
             std::wstring actualSha = ComputeFileSha256Hex(partPath.wstring());
             if (actualSha.empty() || _wcsicmp(actualSha.c_str(), release.expectedSha256.c_str()) != 0)
@@ -1003,12 +1041,29 @@ namespace UpdateManager
             return result;
         }
 
+        // Re-verify package SHA-256 immediately before execution to prevent TOCTOU tampering
+        if (release.expectedSha256.empty())
+        {
+            result.errorMessage = L"Update package is missing a required SHA-256 digest.";
+            return result;
+        }
+        {
+            std::wstring actualSha = ComputeFileSha256Hex(downloadedPath);
+            if (actualSha.empty() || _wcsicmp(actualSha.c_str(), release.expectedSha256.c_str()) != 0)
+            {
+                result.errorMessage = L"Downloaded file failed SHA-256 verification.";
+                return result;
+            }
+        }
+
+        std::filesystem::path tempDir = std::filesystem::path(downloadedPath).parent_path();
+        if (tempDir.empty()) tempDir = GetUpdateTempDir();
+
         if (release.mode == UpdateMode::InstallerMsi)
         {
             // Launch a tiny detached PowerShell helper that waits for this PID to exit,
             // runs msiexec /passive (which triggers UAC if needed), and relaunches ClickDarkMode.
             // Uses UTF-8 with BOM so non-ASCII usernames/paths work reliably without cmd.exe chcp bugs.
-            std::filesystem::path tempDir = GetUpdateTempDir();
             std::filesystem::create_directories(tempDir, ec);
             std::filesystem::path scriptPath = tempDir / L"apply_msi_update.ps1";
             DWORD pid = GetCurrentProcessId();
@@ -1054,7 +1109,6 @@ namespace UpdateManager
         else
         {
             // Portable ZIP: extract FIRST before closing the running app.
-            std::filesystem::path tempDir = GetUpdateTempDir();
             std::filesystem::path extractDir = tempDir / L"extracted";
             std::filesystem::remove_all(extractDir, ec);
             std::filesystem::create_directories(extractDir, ec);
@@ -1099,11 +1153,11 @@ namespace UpdateManager
                << L"$zip = '" << psDownloadedPath << L"'\r\n"
                << L"& robocopy.exe $src $dst /E /IS /IT /R:5 /W:1 /XF settings.ini *.log | Out-Null\r\n"
                << L"$err = $LASTEXITCODE\r\n"
-               << L"Start-Process -FilePath $exe\r\n"
                << L"if ($err -lt 8) {\r\n"
                << L"  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue\r\n"
                << L"  Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue\r\n"
                << L"}\r\n"
+               << L"Start-Process -FilePath $exe\r\n"
                << L"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n";
 
             if (!WriteUtf8BomScript(scriptPath, ss.str()))

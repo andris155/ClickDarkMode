@@ -71,7 +71,9 @@ namespace winrt::ThemeSwitcherApp::implementation
         int m_slideOffset{ 64 };
         winrt::event_token m_renderingToken{};
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_hideTimer{ nullptr };
+        winrt::event_token m_hideTimerToken{};
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_uncloakTimer{ nullptr };
+        winrt::event_token m_uncloakTimerToken{};
     };
 }
 

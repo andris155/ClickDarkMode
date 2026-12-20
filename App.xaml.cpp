@@ -128,13 +128,17 @@ static void ScheduleDeferredThemeSync(int delayMs = 250)
         s_deferredThemeSyncTimer.IsRepeating(false);
         s_deferredThemeSyncTimer.Tick([](auto&&, auto&&)
         {
-            if (!g_hMainWnd) return;
-            if (ThemeManager::IsBusy())
+            try
             {
-                s_deferredThemeSyncTimer.Start();
-                return;
+                if (!g_hMainWnd) return;
+                if (ThemeManager::IsBusy())
+                {
+                    if (s_deferredThemeSyncTimer) s_deferredThemeSyncTimer.Start();
+                    return;
+                }
+                ThemeManager::OnSettingChange(0, false);
             }
-            ThemeManager::OnSettingChange(0, false);
+            catch (...) {}
         });
     }
     s_deferredThemeSyncTimer.Stop();
@@ -161,30 +165,38 @@ static void UnsubscribePowerManager()
 
 static void HandleDisplayStatusChange()
 {
-    if (!g_hMainWnd) return;
-    using namespace winrt::Microsoft::Windows::System::Power;
-    auto status = PowerManager::DisplayStatus();
-    if (status == DisplayStatus::Off)
+    try
     {
-        s_displayWasOff = true;
+        if (!g_hMainWnd) return;
+        using namespace winrt::Microsoft::Windows::System::Power;
+        auto status = PowerManager::DisplayStatus();
+        if (status == DisplayStatus::Off)
+        {
+            s_displayWasOff = true;
+        }
+        else if (s_displayWasOff)
+        {
+            s_displayWasOff = false;
+            ScheduleResumeDebounce();
+        }
     }
-    else if (s_displayWasOff)
-    {
-        s_displayWasOff = false;
-        ScheduleResumeDebounce();
-    }
+    catch (...) {}
 }
 
 static void HandleSuspendStatusChange()
 {
-    if (!g_hMainWnd) return;
-    using namespace winrt::Microsoft::Windows::System::Power;
-    auto status = PowerManager::SystemSuspendStatus();
-    if (status == SystemSuspendStatus::AutoResume || status == SystemSuspendStatus::ManualResume)
+    try
     {
-        ScheduleResumeDebounce();
-        StartGpuResetTimer(500);
+        if (!g_hMainWnd) return;
+        using namespace winrt::Microsoft::Windows::System::Power;
+        auto status = PowerManager::SystemSuspendStatus();
+        if (status == SystemSuspendStatus::AutoResume || status == SystemSuspendStatus::ManualResume)
+        {
+            ScheduleResumeDebounce();
+            StartGpuResetTimer(500);
+        }
     }
+    catch (...) {}
 }
 
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -349,6 +361,15 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         case WM_DESTROY:
         {
+            if (g_hMainWnd == hwnd)
+            {
+                g_hMainWnd = NULL;
+            }
+            s_ipcRunning = false;
+            if (s_hStopEvent)
+            {
+                SetEvent(s_hStopEvent);
+            }
             if (s_gpuResetTimer)
             {
                 try { s_gpuResetTimer.Stop(); } catch (...) {}
@@ -498,6 +519,8 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         try
         {
+            if (g_hMainWnd) return;
+
             g_uTaskbarRestartMsg = RegisterWindowMessageW(L"TaskbarCreated");
 
             HINSTANCE hInstance = GetModuleHandleW(NULL);
@@ -532,15 +555,29 @@ namespace winrt::ThemeSwitcherApp::implementation
                 {
                     auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
                     using namespace winrt::Microsoft::Windows::System::Power;
-                    s_displayStatusToken = PowerManager::DisplayStatusChanged([dq](auto&&, auto&&)
+                    bool displaySub = false;
+                    winrt::event_token displayToken = {};
+                    try
                     {
-                        if (dq) dq.TryEnqueue([]() { HandleDisplayStatusChange(); });
-                    });
-                    s_suspendStatusToken = PowerManager::SystemSuspendStatusChanged([dq](auto&&, auto&&)
+                        displayToken = PowerManager::DisplayStatusChanged([dq](auto&&, auto&&)
+                        {
+                            if (dq) dq.TryEnqueue([]() { HandleDisplayStatusChange(); });
+                        });
+                        displaySub = true;
+                        s_suspendStatusToken = PowerManager::SystemSuspendStatusChanged([dq](auto&&, auto&&)
+                        {
+                            if (dq) dq.TryEnqueue([]() { HandleSuspendStatusChange(); });
+                        });
+                        s_displayStatusToken = displayToken;
+                        s_powerManagerSubscribed = true;
+                    }
+                    catch (...)
                     {
-                        if (dq) dq.TryEnqueue([]() { HandleSuspendStatusChange(); });
-                    });
-                    s_powerManagerSubscribed = true;
+                        if (displaySub)
+                        {
+                            try { PowerManager::DisplayStatusChanged(displayToken); } catch (...) {}
+                        }
+                    }
                 }
                 catch (...) {}
             }
@@ -584,38 +621,53 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             s_ipcThread = std::thread([]()
             {
-                HANDLE waitHandles[6] = {
-                    s_hStopEvent,
-                    s_hEvents[0],
-                    s_hEvents[1],
-                    s_hEvents[2],
-                    s_hEvents[3],
-                    s_hEvents[4]
-                };
+                HANDLE waitHandles[6] = {};
+                int actions[6] = {};
+                DWORD count = 0;
+
+                if (s_hStopEvent)
+                {
+                    waitHandles[count] = s_hStopEvent;
+                    actions[count] = -1; // Stop
+                    ++count;
+                }
+                for (int i = 0; i < 5; ++i)
+                {
+                    if (s_hEvents[i])
+                    {
+                        waitHandles[count] = s_hEvents[i];
+                        actions[count] = i;
+                        ++count;
+                    }
+                }
+                if (count == 0) return;
 
                 while (s_ipcRunning)
                 {
-                    DWORD dwWait = WaitForMultipleObjects(6, waitHandles, FALSE, INFINITE);
-                    if (!s_ipcRunning || dwWait == WAIT_OBJECT_0 || dwWait == WAIT_FAILED) break;
+                    DWORD dwWait = WaitForMultipleObjects(count, waitHandles, FALSE, INFINITE);
+                    if (!s_ipcRunning || dwWait == WAIT_FAILED || dwWait < WAIT_OBJECT_0 || dwWait >= WAIT_OBJECT_0 + count) break;
 
-                    if (dwWait == WAIT_OBJECT_0 + 1) // Show Settings
+                    int action = actions[dwWait - WAIT_OBJECT_0];
+                    if (action == -1) break;
+
+                    if (action == 0) // Show Settings
                     {
                         if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_SETTINGS, 0), 0);
                     }
-                    else if (dwWait == WAIT_OBJECT_0 + 2) // Exit
+                    else if (action == 1) // Exit
                     {
                         if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_EXIT, 0), 0);
                         break;
                     }
-                    else if (dwWait == WAIT_OBJECT_0 + 3) // Toggle
+                    else if (action == 2) // Toggle
                     {
                         if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), 0);
                     }
-                    else if (dwWait == WAIT_OBJECT_0 + 4) // Set Dark
+                    else if (action == 3) // Set Dark
                     {
                         if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), 0);
                     }
-                    else if (dwWait == WAIT_OBJECT_0 + 5) // Set Light
+                    else if (action == 4) // Set Light
                     {
                         if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), 0);
                     }

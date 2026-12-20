@@ -239,6 +239,10 @@ static bool RegisterSingleHotkey(HWND target, int id, const std::wstring& hkStr)
 }
 
 bool Register(HWND hWnd) {
+    HWND oldWnd = s_hBoundWnd;
+    if (oldWnd) {
+        Unregister(oldWnd);
+    }
     if (hWnd) s_hBoundWnd = hWnd;
     if (!s_hBoundWnd) {
         s_hBoundWnd = FindWindowW(L"ClickDarkMode_MessageWndClass", NULL);
@@ -246,7 +250,9 @@ bool Register(HWND hWnd) {
     HWND target = s_hBoundWnd;
     if (!target) return false;
 
-    Unregister(target);
+    if (target != oldWnd) {
+        Unregister(target);
+    }
 
     if (g_Settings.hotkeyEnabled) {
         s_isToggleRegistered = RegisterSingleHotkey(target, ID_HOTKEY_TOGGLE, g_Settings.hotkey);

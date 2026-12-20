@@ -35,7 +35,8 @@ std::wstring GetIniFilePath() {
         CoTaskMemFree(pKnownPath);
     } else {
         wchar_t envBuf[MAX_PATH] = { 0 };
-        if (GetEnvironmentVariableW(L"LOCALAPPDATA", envBuf, MAX_PATH) > 0) {
+        DWORD envLen = GetEnvironmentVariableW(L"LOCALAPPDATA", envBuf, MAX_PATH);
+        if (envLen > 0 && envLen < MAX_PATH && envBuf[0] != L'\0') {
             appDataDir = std::wstring(envBuf) + L"\\ClickDarkMode";
         } else {
             appDataDir = L".";
@@ -69,22 +70,21 @@ bool IsInstalledInProgramFiles() {
     if (checkFolder(FOLDERID_ProgramFilesX64)) return true;
 
     // Fallback: check environment variables ProgramFiles, ProgramFiles(x86), ProgramW6432
-    wchar_t envBuf[MAX_PATH] = { 0 };
-    if (GetEnvironmentVariableW(L"ProgramFiles", envBuf, MAX_PATH) > 0) {
-        std::wstring pf = envBuf;
-        if (!pf.empty() && pf.back() != L'\\') pf += L'\\';
-        if (pf.length() <= wcslen(exePath) && _wcsnicmp(exePath, pf.c_str(), pf.length()) == 0) return true;
-    }
-    if (GetEnvironmentVariableW(L"ProgramFiles(x86)", envBuf, MAX_PATH) > 0) {
-        std::wstring pf = envBuf;
-        if (!pf.empty() && pf.back() != L'\\') pf += L'\\';
-        if (pf.length() <= wcslen(exePath) && _wcsnicmp(exePath, pf.c_str(), pf.length()) == 0) return true;
-    }
-    if (GetEnvironmentVariableW(L"ProgramW6432", envBuf, MAX_PATH) > 0) {
-        std::wstring pf = envBuf;
-        if (!pf.empty() && pf.back() != L'\\') pf += L'\\';
-        if (pf.length() <= wcslen(exePath) && _wcsnicmp(exePath, pf.c_str(), pf.length()) == 0) return true;
-    }
+    auto checkEnvFolder = [&](const wchar_t* envName) -> bool {
+        wchar_t envBuf[MAX_PATH] = { 0 };
+        DWORD envLen = GetEnvironmentVariableW(envName, envBuf, MAX_PATH);
+        if (envLen > 0 && envLen < MAX_PATH && envBuf[0] != L'\0') {
+            std::wstring pf = envBuf;
+            if (!pf.empty() && pf.back() != L'\\') pf += L'\\';
+            if (!pf.empty() && pf.length() <= wcslen(exePath) && _wcsnicmp(exePath, pf.c_str(), pf.length()) == 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (checkEnvFolder(L"ProgramFiles")) return true;
+    if (checkEnvFolder(L"ProgramFiles(x86)")) return true;
+    if (checkEnvFolder(L"ProgramW6432")) return true;
 
     return false;
 }
@@ -111,16 +111,20 @@ bool SetStartWithWindows(bool enable) {
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
         if (enable) {
             wchar_t exePath[MAX_PATH] = { 0 };
-            GetModuleFileNameW(NULL, exePath, MAX_PATH);
+            DWORD exeLen = GetModuleFileNameW(NULL, exePath, MAX_PATH);
+            if (exeLen == 0 || exeLen >= MAX_PATH) {
+                RegCloseKey(hKey);
+                return false;
+            }
             std::wstring quoted = L"\"" + std::wstring(exePath) + L"\"";
             LONG res = RegSetValueExW(hKey, L"ClickDarkMode", 0, REG_SZ,
                 (const BYTE*)quoted.c_str(), (DWORD)((quoted.length() + 1) * sizeof(wchar_t)));
             RegCloseKey(hKey);
             return (res == ERROR_SUCCESS);
         } else {
-            RegDeleteValueW(hKey, L"ClickDarkMode");
+            LONG res = RegDeleteValueW(hKey, L"ClickDarkMode");
             RegCloseKey(hKey);
-            return true;
+            return (res == ERROR_SUCCESS || res == ERROR_FILE_NOT_FOUND);
         }
     }
     return false;
@@ -133,22 +137,30 @@ namespace {
 std::wstring g_lastSavedIniPath;
 std::wstring g_lastSavedIniContent;
 
-bool HasRecognizedIniSection(const std::wstring& iniPath) {
+struct IniSections {
+    bool hasSettings = false;
+    bool hasSchedule = false;
+};
+
+IniSections GetRecognizedIniSections(const std::wstring& iniPath) {
+    IniSections result;
     WritePrivateProfileStringW(NULL, NULL, NULL, iniPath.c_str()); // Flush cache
     wchar_t sections[4096] = { 0 };
     DWORD chars = GetPrivateProfileSectionNamesW(sections, 4096, iniPath.c_str());
     if (chars == 0) {
-        return false;
+        return result;
     }
 
     const wchar_t* p = sections;
     while (*p != L'\0') {
-        if (_wcsicmp(p, L"Settings") == 0 || _wcsicmp(p, L"Schedule") == 0) {
-            return true;
+        if (_wcsicmp(p, L"Settings") == 0) {
+            result.hasSettings = true;
+        } else if (_wcsicmp(p, L"Schedule") == 0) {
+            result.hasSchedule = true;
         }
         p += wcslen(p) + 1;
     }
-    return false;
+    return result;
 }
 
 std::wstring SerializeIni(const AppSettings& s, bool includeState) {
@@ -214,9 +226,10 @@ std::wstring SerializeIni(const AppSettings& s, bool includeState) {
     return content;
 }
 
-void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState) {
+void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState, bool loadSettings = true, bool loadSchedule = true) {
     wchar_t buf[MAX_PATH] = { 0 };
 
+    if (loadSettings) {
     // Language
     GetPrivateProfileStringW(L"Settings", L"Language", L"default", buf, MAX_PATH, ini.c_str());
     s.language = (wcslen(buf) > 0) ? buf : L"default";
@@ -309,7 +322,9 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState)
     buf[0] = L'\0';
     GetPrivateProfileStringW(L"Settings", L"SkippedUpdateVersion", L"", buf, MAX_PATH, ini.c_str());
     s.skippedUpdateVersion = buf;
+    }
 
+    if (loadSchedule) {
     // Schedule Settings
     s.scheduleMode = (int)GetPrivateProfileIntW(L"Schedule", L"Mode", 0, ini.c_str());
     if (s.scheduleMode < 0 || s.scheduleMode > 2) s.scheduleMode = 0;
@@ -345,6 +360,7 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState)
 
     s.scheduleShowOsd = (GetPrivateProfileIntW(L"Schedule", L"ShowOsd", 1, ini.c_str()) != 0);
     s.scheduleDeferFullscreen = (GetPrivateProfileIntW(L"Schedule", L"DeferFullscreen", 1, ini.c_str()) != 0);
+    }
 
     if (includeState) {
         s.settingsWindowHasPlacement = (GetPrivateProfileIntW(L"State", L"SettingsWindowHasPlacement", 0, ini.c_str()) != 0);
@@ -358,7 +374,8 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState)
 }
 
 bool WriteUtf16File(const std::wstring& path, const std::wstring& content) {
-    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    std::wstring tmpPath = path + L".tmp";
+    HANDLE hFile = CreateFileW(tmpPath.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hFile == INVALID_HANDLE_VALUE) {
         return false;
     }
@@ -366,8 +383,15 @@ bool WriteUtf16File(const std::wstring& path, const std::wstring& content) {
     const DWORD bytesToWrite = static_cast<DWORD>(content.size() * sizeof(wchar_t));
     DWORD bytesWritten = 0;
     BOOL ok = WriteFile(hFile, content.data(), bytesToWrite, &bytesWritten, NULL);
+    BOOL flushed = ok && FlushFileBuffers(hFile);
     CloseHandle(hFile);
-    if (!ok || bytesWritten != bytesToWrite) {
+    if (!ok || !flushed || bytesWritten != bytesToWrite) {
+        DeleteFileW(tmpPath.c_str());
+        return false;
+    }
+
+    if (!MoveFileExW(tmpPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(tmpPath.c_str());
         return false;
     }
 
@@ -469,11 +493,12 @@ bool AppSettings::ImportFromFile(const std::wstring& filePath) {
         return false;
     }
 
-    if (!HasRecognizedIniSection(filePath)) {
+    IniSections sections = GetRecognizedIniSections(filePath);
+    if (!sections.hasSettings && !sections.hasSchedule) {
         return false;
     }
 
-    LoadFromIniPath(*this, filePath, false);
+    LoadFromIniPath(*this, filePath, false, sections.hasSettings, sections.hasSchedule);
     g_lastSavedIniPath.clear();
     g_lastSavedIniContent.clear();
     g_Loc.SetLanguage(language);

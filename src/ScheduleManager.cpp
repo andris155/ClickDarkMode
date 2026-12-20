@@ -121,6 +121,7 @@ void Init(HWND hWnd) {
             [dq](auto&&, auto&&) {
                 if (dq) {
                     dq.TryEnqueue([]() {
+                        if (s_hWnd.load() == NULL) return;
                         s_hasAcDcOverride = false;
                         CheckPowerRules(false);
                     });
@@ -133,6 +134,7 @@ void Init(HWND hWnd) {
             [dq](auto&&, auto&&) {
                 if (dq) {
                     dq.TryEnqueue([]() {
+                        if (s_hWnd.load() == NULL) return;
                         CheckPowerRules(false);
                     });
                 } else if (HWND h = s_hWnd.load()) {
@@ -167,6 +169,15 @@ void Uninit() {
     }
     s_hWnd = NULL;
     s_scheduleTimerActive = false;
+    s_lastEvaluatedState = -1;
+    s_manualOverrideDesiredState = -1;
+    s_powerInitialized = false;
+    s_lastOnBattery = false;
+    s_lastEnergySaver = false;
+    s_switchedToDarkByPower = false;
+    s_powerRuleDeferred = false;
+    s_hasAcDcOverride = false;
+    s_acDcOverride = false;
 }
 
 TodaySunInfo GetTodaySunInfo(double lat, double lon) {
@@ -382,11 +393,18 @@ void CheckPowerRules(bool triggeredByToggleChange) {
         s_lastEnergySaver = energySaver;
         s_powerInitialized = true;
         if (triggeredByToggleChange && !anyPowerRuleActive && s_switchedToDarkByPower) {
-            s_switchedToDarkByPower = false;
             if (g_Settings.scheduleMode != 0) {
+                s_switchedToDarkByPower = false;
                 Refresh();
             } else if (ThemeManager::GetState() != 1) {
-                ThemeManager::SetState(1, g_Settings.scheduleShowOsd);
+                if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
+                    s_powerRuleDeferred = true;
+                } else {
+                    s_switchedToDarkByPower = false;
+                    ThemeManager::SetState(1, g_Settings.scheduleShowOsd);
+                }
+            } else {
+                s_switchedToDarkByPower = false;
             }
         }
     }
