@@ -756,14 +756,23 @@ void ShowContextMenu() {
             s_trayMenuFlyout.MenuFlyoutPresenterStyle(presenterStyle);
         }
 
-        int anchorY = (iconY < 100) ? (iconY + iconH + 1) : (iconY - 1);
+        POINT iconCenterPt = { iconCenterX, iconY + iconH / 2 };
+        bool openBelow = (iconY < 100);
+        if (HMONITOR hMon = MonitorFromPoint(iconCenterPt, MONITOR_DEFAULTTONEAREST)) {
+            MONITORINFO mi = { sizeof(mi) };
+            if (GetMonitorInfoW(hMon, &mi)) {
+                int monMidY = (mi.rcWork.top + mi.rcWork.bottom) / 2;
+                openBelow = (iconCenterPt.y < monMidY);
+            }
+        }
+        int anchorY = openBelow ? (iconY + iconH + 1) : (iconY - 1);
         SetWindowPos(s_hTrayMenuWnd, HWND_TOPMOST, iconCenterX, anchorY, 1, 1, SWP_SHOWWINDOW | SWP_NOACTIVATE);
         SetWindowRgn(s_hTrayMenuWnd, CreateRectRgn(0, 0, 0, 0), TRUE);
         ShowWindow(s_hTrayMenuWnd, SW_SHOWNOACTIVATE);
         SetForegroundWindow(s_hTrayMenuWnd);
 
         winrt::Microsoft::UI::Xaml::Controls::Primitives::FlyoutShowOptions options;
-        if (iconY < 100) {
+        if (openBelow) {
             options.Placement(winrt::Microsoft::UI::Xaml::Controls::Primitives::FlyoutPlacementMode::Bottom);
         } else {
             options.Placement(winrt::Microsoft::UI::Xaml::Controls::Primitives::FlyoutPlacementMode::Top);
@@ -786,6 +795,17 @@ void CloseTrayMenu() {
             s_trayMenuFlyout.Hide();
             s_trayMenuFlyout = nullptr;
         }
+        s_toggleItem = nullptr;
+        s_modeSubMenu = nullptr;
+        s_darkModeItem = nullptr;
+        s_lightModeItem = nullptr;
+        s_targetSubMenu = nullptr;
+        s_targetBothItem = nullptr;
+        s_targetAppsItem = nullptr;
+        s_targetSystemItem = nullptr;
+        s_settingsItem = nullptr;
+        s_aboutItem = nullptr;
+        s_exitItem = nullptr;
         if (s_trayMenuRoot) {
             s_trayMenuRoot = nullptr;
         }

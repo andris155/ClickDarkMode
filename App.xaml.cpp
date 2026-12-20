@@ -521,6 +521,16 @@ void ExitApp()
         try { s_gpuResetTimer.Stop(); } catch (...) {}
         s_gpuResetTimer = nullptr;
     }
+    if (s_resumeDebounceTimer)
+    {
+        try { s_resumeDebounceTimer.Stop(); } catch (...) {}
+        s_resumeDebounceTimer = nullptr;
+    }
+    if (s_deferredThemeSyncTimer)
+    {
+        try { s_deferredThemeSyncTimer.Stop(); } catch (...) {}
+        s_deferredThemeSyncTimer = nullptr;
+    }
     if (s_autoUpdateTimer)
     {
         try { s_autoUpdateTimer.Stop(); } catch (...) {}

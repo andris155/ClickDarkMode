@@ -165,7 +165,7 @@ static const std::vector<CityPreset> s_cityPresets = {
     { L"Prague (Czech Republic)", 50.0755, 14.4378 },
     { L"Rome (Italy)", 41.9028, 12.4964 },
     { L"San Francisco (USA)", 37.7749, -122.4194 },
-    { L"SÃ£o Paulo (Brazil)", -23.5505, -46.6333 },
+    { L"São Paulo (Brazil)", -23.5505, -46.6333 },
     { L"Seoul (South Korea)", 37.5665, 126.9780 },
     { L"Singapore", 1.3521, 103.8198 },
     { L"Stockholm (Sweden)", 59.3293, 18.0686 },
@@ -266,8 +266,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     SettingsWindow::~SettingsWindow()
     {
-        StopCapture();
-        if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
+        StopCapture(false);
         FlushPendingSave();
         if (m_hwnd)
         {
@@ -1729,55 +1728,55 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             return {
                 // General
-                { g_Loc.Get(L"Gen_Language", L"Language"), catGen, L"language locale english magyar nyelv fordÃ­tÃ¡s", L"General", LanguageComboBox() },
-                { g_Loc.Get(L"Gen_AppTheme", L"Application Theme"), catGen, L"theme dark light appearance sÃ¶tÃ©t vilÃ¡gos tÃ©ma kÃ¼lsÅ‘ alkalmazÃ¡s", L"General", AppThemeComboBox() },
-                { g_Loc.Get(L"Gen_TrayMenuTheme", L"Tray Menu Theme"), catGen, L"tray menu theme context right click tÃ¡lca jobb gomb menÃ¼ tÃ©ma", L"General", TrayMenuThemeComboBox() },
-                { g_Loc.Get(L"Gen_Transparency", L"Mica Transparency"), catGen, L"mica transparency acrylic translucent blur Ã¡ttetszÅ‘ hÃ¡ttÃ©r", L"General", TransparencyToggle() },
-                { g_Loc.Get(L"Gen_TargetTheme", L"Theme Switch Mode"), catGen, L"target mode apps system windows mindkettÅ‘ alkalmazÃ¡s rendszer", L"General", TargetComboBox() },
-                { g_Loc.Get(L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)"), catGen, L"cooldown delay accidental double click kÃ©sleltetÃ©s vÃ©letlen kattintÃ¡s", L"General", CooldownSlider() },
-                { g_Loc.Get(L"Gen_OsdTheme", L"OSD Theme"), catGen, L"osd theme appearance dark light banner lebegÅ‘ tÃ©ma", L"General", OsdThemeComboBox() },
-                { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catGen, L"osd banner duration timeout hide time display lebegÅ‘ eltÅ±nÃ©si idÅ‘", L"General", OsdTimeoutSlider() },
-                { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catGen, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fÃ³kuszsegÃ©d elrejtÃ©s banner", L"General", OsdDndToggle() },
-                { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animÃ¡ciÃ³ csÃºszÃ¡s megjelenÃ­tÃ©s", L"General", OsdAnimationToggle() },
+                { g_Loc.Get(L"Gen_Language", L"Language"), catGen, L"language locale english magyar nyelv fordítás", L"General", LanguageComboBox() },
+                { g_Loc.Get(L"Gen_AppTheme", L"Application Theme"), catGen, L"theme dark light appearance sötét világos téma külső alkalmazás", L"General", AppThemeComboBox() },
+                { g_Loc.Get(L"Gen_TrayMenuTheme", L"Tray Menu Theme"), catGen, L"tray menu theme context right click tálca jobb gomb menü téma", L"General", TrayMenuThemeComboBox() },
+                { g_Loc.Get(L"Gen_Transparency", L"Mica Transparency"), catGen, L"mica transparency acrylic translucent blur áttetsző háttér", L"General", TransparencyToggle() },
+                { g_Loc.Get(L"Gen_TargetTheme", L"Theme Switch Mode"), catGen, L"target mode apps system windows mindkettő alkalmazás rendszer", L"General", TargetComboBox() },
+                { g_Loc.Get(L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)"), catGen, L"cooldown delay accidental double click késleltetés véletlen kattintás", L"General", CooldownSlider() },
+                { g_Loc.Get(L"Gen_OsdTheme", L"OSD Theme"), catGen, L"osd theme appearance dark light banner lebegő téma", L"General", OsdThemeComboBox() },
+                { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catGen, L"osd banner duration timeout hide time display lebegő eltűnési idő", L"General", OsdTimeoutSlider() },
+                { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catGen, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fókuszsegéd elrejtés banner", L"General", OsdDndToggle() },
+                { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animáció csúszás megjelenítés", L"General", OsdAnimationToggle() },
                 { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indítás indulás", L"General", StartupToggle() },
                 { g_Loc.Get(L"Gen_ImportSettings", L"Import"), catGen, L"import restore backup load config settings ini importálás visszaállítás biztonsági mentés betöltés beállítások", L"General", ImportSettingsButton() },
                 { g_Loc.Get(L"Gen_ExportSettings", L"Export"), catGen, L"export backup save config settings ini exportálás mentés biztonsági mentés beállítások", L"General", ExportSettingsButton() },
                 { g_Loc.Get(L"Gen_RestoreDefaults", L"Restore Defaults"), catGen, L"restore reset factory defaults alapértelmezések visszaállítás", L"General", RestoreDefaultsButton() },
 
                 // Tray Icon
-                { g_Loc.Get(L"Icon_TrayIconMode", L"Tray Icon"), catTray, L"tray icon mode appearance follow windows custom disabled tÃ¡lcaikon megjelenÃ©s kÃ¶vetÃ©s egyÃ©ni letiltva", L"Tray", TrayIconModeComboBox() },
-                { g_Loc.Get(L"Icon_DualCheckbox", L"Use Separate Icons"), catTray, L"dual separate distinct icons kÃ¼lÃ¶n ikon tÃ¡lcaikon", L"Tray", DualIconsToggle() },
-                { g_Loc.Get(L"Icon_ShowOsd", L"Show On-Screen Display (OSD)"), catTray, L"tray osd overlay banner floating visual feedback lebegÅ‘ visszajelzÃ©s kijelzÅ‘", L"Tray", TrayOsdToggle() },
-                { g_Loc.Get(L"Icon_LightGroup", L"Light Mode Icon"), catTray, L"light icon browse preset sun white dark star monitor nap fehÃ©r sÃ¶tÃ©t csillag monitor ico vÃ¡lasztÃ¡s", L"Tray", LightPresetComboBox() },
-                { g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"), catTray, L"dark icon browse preset moon white dark crescent monitor hold fehÃ©r sÃ¶tÃ©t fÃ©lhold ico vÃ¡lasztÃ¡s", L"Tray", DarkPresetComboBox() },
+                { g_Loc.Get(L"Icon_TrayIconMode", L"Tray Icon"), catTray, L"tray icon mode appearance follow windows custom disabled tálcaikon megjelenés követés egyéni letiltva", L"Tray", TrayIconModeComboBox() },
+                { g_Loc.Get(L"Icon_DualCheckbox", L"Use Separate Icons"), catTray, L"dual separate distinct icons külön ikon tálcaikon", L"Tray", DualIconsToggle() },
+                { g_Loc.Get(L"Icon_ShowOsd", L"Show On-Screen Display (OSD)"), catTray, L"tray osd overlay banner floating visual feedback lebegő visszajelzés kijelző", L"Tray", TrayOsdToggle() },
+                { g_Loc.Get(L"Icon_LightGroup", L"Light Mode Icon"), catTray, L"light icon browse preset sun white dark star monitor nap fehér sötét csillag monitor ico választás", L"Tray", LightPresetComboBox() },
+                { g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"), catTray, L"dark icon browse preset moon white dark crescent monitor hold fehér sötét félhold ico választás", L"Tray", DarkPresetComboBox() },
 
                 // Shortcuts
-                { g_Loc.Get(L"Hk_EnableShortcut", L"Enable Shortcut"), catSc, L"hotkey shortcut toggle enable gyorsbillentyÅ± engedÃ©lyezÃ©s billentyÅ±", L"Shortcuts", HotkeyToggle() },
-                { g_Loc.Get(L"Hk_CombinationLabel", L"Shortcut Combination"), catSc, L"hotkey combination key capture ctrl alt shift win billentyÅ±kombinÃ¡ciÃ³", L"Shortcuts", CaptureHotkeyButton() },
-                { g_Loc.Get(L"Hk_ForceHotkeysTitle", L"Force Dark / Light Shortcuts"), catSc, L"force dark light shortcuts enable engedÃ©lyezÃ©s gyorsbillentyÅ±", L"Shortcuts", ForceHotkeysToggle() },
-                { g_Loc.Get(L"Hk_DarkCombinationLabel", L"Force Dark Mode Shortcut"), catSc, L"hotkey dark mode shortcut sÃ¶tÃ©t mÃ³d gyorsbillentyÅ±", L"Shortcuts", CaptureDarkHotkeyButton() },
-                { g_Loc.Get(L"Hk_LightCombinationLabel", L"Force Light Mode Shortcut"), catSc, L"hotkey light mode shortcut vilÃ¡gos mÃ³d gyorsbillentyÅ±", L"Shortcuts", CaptureLightHotkeyButton() },
-                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"force shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyÅ± lebegÅ‘ visszajelzÃ©s kijelzÅ‘", L"Shortcuts", ForceHotkeyOsdToggle() },
-                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyÅ± lebegÅ‘ visszajelzÃ©s kijelzÅ‘", L"Shortcuts", HotkeyOsdToggle() },
-                { g_Loc.Get(L"Hk_ResetShortcutsTitle", L"Reset Shortcuts"), catSc, L"reset shortcuts hotkeys default alaphelyzet visszaÃ¡llÃ­tÃ¡s", L"Shortcuts", ResetHotkeysButton() },
+                { g_Loc.Get(L"Hk_EnableShortcut", L"Enable Shortcut"), catSc, L"hotkey shortcut toggle enable gyorsbillentyű engedélyezés billentyű", L"Shortcuts", HotkeyToggle() },
+                { g_Loc.Get(L"Hk_CombinationLabel", L"Shortcut Combination"), catSc, L"hotkey combination key capture ctrl alt shift win billentyűkombináció", L"Shortcuts", CaptureHotkeyButton() },
+                { g_Loc.Get(L"Hk_ForceHotkeysTitle", L"Force Dark / Light Shortcuts"), catSc, L"force dark light shortcuts enable engedélyezés gyorsbillentyű", L"Shortcuts", ForceHotkeysToggle() },
+                { g_Loc.Get(L"Hk_DarkCombinationLabel", L"Force Dark Mode Shortcut"), catSc, L"hotkey dark mode shortcut sötét mód gyorsbillentyű", L"Shortcuts", CaptureDarkHotkeyButton() },
+                { g_Loc.Get(L"Hk_LightCombinationLabel", L"Force Light Mode Shortcut"), catSc, L"hotkey light mode shortcut világos mód gyorsbillentyű", L"Shortcuts", CaptureLightHotkeyButton() },
+                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"force shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", ForceHotkeyOsdToggle() },
+                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", HotkeyOsdToggle() },
+                { g_Loc.Get(L"Hk_ResetShortcutsTitle", L"Reset Shortcuts"), catSc, L"reset shortcuts hotkeys default alaphelyzet visszaállítás", L"Shortcuts", ResetHotkeysButton() },
 
                 // Schedule
-                { g_Loc.Get(L"Schedule_ModeTitle", L"Automatic Theme Switching"), catSchedule, L"schedule timer automatic sunset sunrise napkelte napnyugta idÅ‘zÃ­tÃ©s automatikus", L"Schedule", ScheduleModeComboBox() },
-                { g_Loc.Get(L"Schedule_ShowOsd", L"Show OSD On Scheduled Switch"), catSchedule, L"schedule osd banner feedback idÅ‘zÃ­tÃ©s lebegÅ‘ visszajelzÃ©s", L"Schedule", ScheduleShowOsdToggle() },
-                { g_Loc.Get(L"Schedule_DeferFullscreen", L"Defer in Fullscreen / Presentation"), catSchedule, L"schedule defer fullscreen game presentation teljes kÃ©pernyÅ‘ jÃ¡tÃ©k bemutatÃ³", L"Schedule", ScheduleDeferFullscreenToggle() },
-                { g_Loc.Get(L"Schedule_LightStart", L"Light Mode Start Time"), catSchedule, L"schedule light time start idÅ‘zÃ­tÃ©s vilÃ¡gos kezdÃ©s", L"Schedule", ScheduleLightTimePicker() },
-                { g_Loc.Get(L"Schedule_DarkStart", L"Dark Mode Start Time"), catSchedule, L"schedule dark time start idÅ‘zÃ­tÃ©s sÃ¶tÃ©t kezdÃ©s", L"Schedule", ScheduleDarkTimePicker() },
-                { g_Loc.Get(L"Schedule_SunSourceTitle", L"Solar Location Source"), catSchedule, L"solar location source method service gps coordinates napÃ¡llÃ¡s helymeghatÃ¡rozÃ¡s forrÃ¡s", L"Schedule", SunSourceComboBox() },
-                { g_Loc.Get(L"Schedule_DetectTitle", L"Auto-Detect Location"), catSchedule, L"detect location gps coordinates helymeghatÃ¡rozÃ¡s koordinÃ¡tÃ¡k", L"Schedule", DetectLocationButton() },
-                { g_Loc.Get(L"Schedule_LatitudeTitle", L"Latitude"), catSchedule, L"latitude szÃ©lessÃ©g coordinates koordinÃ¡tÃ¡k", L"Schedule", LatitudeNumberBox() },
-                { g_Loc.Get(L"Schedule_LongitudeTitle", L"Longitude"), catSchedule, L"longitude hosszÃºsÃ¡g coordinates koordinÃ¡tÃ¡k", L"Schedule", LongitudeNumberBox() },
-                { g_Loc.Get(L"Schedule_SunriseOffsetTitle", L"Sunrise Offset (minutes)"), catSchedule, L"sunrise napkelte offset eltolÃ¡s perc minutes", L"Schedule", SunriseOffsetNumberBox() },
-                { g_Loc.Get(L"Schedule_SunsetOffsetTitle", L"Sunset Offset (minutes)"), catSchedule, L"sunset napnyugta offset eltolÃ¡s perc minutes", L"Schedule", SunsetOffsetNumberBox() },
-                { g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"), catSchedule, L"battery power unplugged dark mode akkumulÃ¡tor tÃ¶ltÅ‘ sÃ¶tÃ©t mÃ³d", L"Schedule", DarkOnBatteryToggle() },
-                { g_Loc.Get(L"Gen_DarkOnEnergySaver", L"Dark mode on energy saver"), catSchedule, L"energy saver battery saver power saving dark mode energiatakarÃ©kos akkukÃ­mÃ©lÅ‘ sÃ¶tÃ©t mÃ³d", L"Schedule", DarkOnEnergySaverToggle() },
+                { g_Loc.Get(L"Schedule_ModeTitle", L"Automatic Theme Switching"), catSchedule, L"schedule timer automatic sunset sunrise napkelte napnyugta időzítés automatikus", L"Schedule", ScheduleModeComboBox() },
+                { g_Loc.Get(L"Schedule_ShowOsd", L"Show OSD On Scheduled Switch"), catSchedule, L"schedule osd banner feedback időzítés lebegő visszajelzés", L"Schedule", ScheduleShowOsdToggle() },
+                { g_Loc.Get(L"Schedule_DeferFullscreen", L"Defer in Fullscreen / Presentation"), catSchedule, L"schedule defer fullscreen game presentation teljes képernyő játék bemutató", L"Schedule", ScheduleDeferFullscreenToggle() },
+                { g_Loc.Get(L"Schedule_LightStart", L"Light Mode Start Time"), catSchedule, L"schedule light time start időzítés világos kezdés", L"Schedule", ScheduleLightTimePicker() },
+                { g_Loc.Get(L"Schedule_DarkStart", L"Dark Mode Start Time"), catSchedule, L"schedule dark time start időzítés sötét kezdés", L"Schedule", ScheduleDarkTimePicker() },
+                { g_Loc.Get(L"Schedule_SunSourceTitle", L"Solar Location Source"), catSchedule, L"solar location source method service gps coordinates napállás helymeghatározás forrás", L"Schedule", SunSourceComboBox() },
+                { g_Loc.Get(L"Schedule_DetectTitle", L"Auto-Detect Location"), catSchedule, L"detect location gps coordinates helymeghatározás koordináták", L"Schedule", DetectLocationButton() },
+                { g_Loc.Get(L"Schedule_LatitudeTitle", L"Latitude"), catSchedule, L"latitude szélesség coordinates koordináták", L"Schedule", LatitudeNumberBox() },
+                { g_Loc.Get(L"Schedule_LongitudeTitle", L"Longitude"), catSchedule, L"longitude hosszúság coordinates koordináták", L"Schedule", LongitudeNumberBox() },
+                { g_Loc.Get(L"Schedule_SunriseOffsetTitle", L"Sunrise Offset (minutes)"), catSchedule, L"sunrise napkelte offset eltolás perc minutes", L"Schedule", SunriseOffsetNumberBox() },
+                { g_Loc.Get(L"Schedule_SunsetOffsetTitle", L"Sunset Offset (minutes)"), catSchedule, L"sunset napnyugta offset eltolás perc minutes", L"Schedule", SunsetOffsetNumberBox() },
+                { g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"), catSchedule, L"battery power unplugged dark mode akkumulátor töltő sötét mód", L"Schedule", DarkOnBatteryToggle() },
+                { g_Loc.Get(L"Gen_DarkOnEnergySaver", L"Dark mode on energy saver"), catSchedule, L"energy saver battery saver power saving dark mode energiatakarékos akkukímélő sötét mód", L"Schedule", DarkOnEnergySaverToggle() },
 
                 // About
-                { g_Loc.Get(L"About_HeaderTitle", L"About ClickDarkMode"), catAbout, L"about version license mit info nÃ©vjegy verziÃ³ licenc", L"About", AboutPanel() },
+                { g_Loc.Get(L"About_HeaderTitle", L"About ClickDarkMode"), catAbout, L"about version license mit info névjegy verzió licenc", L"About", AboutPanel() },
                 { g_Loc.Get(L"Update_AutoCheckTitle", L"Automatically check for updates"), catAbout, L"update auto check github releases version upgrade frissítés automatikus", L"About", AutoCheckUpdatesToggle() },
                 { g_Loc.Get(L"Update_CheckTitle", L"Software Updates"), catAbout, L"update check download install github releases upgrade frissítés letöltés telepítés", L"About", CheckUpdatesButton() }
             };
@@ -3756,7 +3755,23 @@ namespace winrt::ThemeSwitcherApp::implementation
 
                     if (isDown)
                     {
-                        s_currentCaptureInstance->HandleCapturedKey(vkCode, s_captureMods);
+                        auto* instance = s_currentCaptureInstance;
+                        UINT capturedMods = s_captureMods;
+                        if (auto dq = instance->DispatcherQueue())
+                        {
+                            auto weak = instance->get_weak();
+                            dq.TryEnqueue([weak, vkCode, capturedMods]()
+                            {
+                                if (auto strong = weak.get())
+                                {
+                                    strong->HandleCapturedKey(vkCode, capturedMods);
+                                }
+                            });
+                        }
+                        else
+                        {
+                            instance->HandleCapturedKey(vkCode, capturedMods);
+                        }
                     }
                     return 1;
                 }
@@ -3789,7 +3804,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         s_hKeyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandleW(NULL), 0);
     }
 
-    void SettingsWindow::StopCapture()
+    void SettingsWindow::StopCapture(bool updateUi)
     {
         if (s_hKeyboardHook)
         {
@@ -3800,7 +3815,10 @@ namespace winrt::ThemeSwitcherApp::implementation
         s_captureMods = 0;
         m_isCapturing = false;
 
-        UpdateHotkeyButtonPreviews();
+        if (updateUi)
+        {
+            UpdateHotkeyButtonPreviews();
+        }
     }
 
     void SettingsWindow::HandleCapturedKey(UINT vkCode, UINT mods)

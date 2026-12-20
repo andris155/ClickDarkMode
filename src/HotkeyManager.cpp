@@ -85,10 +85,12 @@ static UINT ParseKeyName(const std::wstring& keyName) {
     std::wstring lower = keyName;
     std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
 
-    if (lower[0] == L'f') {
+    if (lower[0] == L'f' && lower.length() > 1) {
         try {
-            int fNum = std::stoi(lower.substr(1));
-            if (fNum >= 1 && fNum <= 24) {
+            std::wstring suffix = lower.substr(1);
+            size_t idx = 0;
+            int fNum = std::stoi(suffix, &idx);
+            if (idx == suffix.length() && fNum >= 1 && fNum <= 24) {
                 return VK_F1 + (fNum - 1);
             }
         } catch (...) {}

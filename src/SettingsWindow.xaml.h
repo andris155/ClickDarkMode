@@ -25,7 +25,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void UpdateHotkeyVisibility();
 
         void StartCapture(int target = 0);
-        void StopCapture();
+        void StopCapture(bool updateUi = true);
         void HandleCapturedKey(UINT vkCode, UINT mods);
         void UpdateCaptureHint(UINT mods);
         void UpdateHotkeyButtonPreviews();
