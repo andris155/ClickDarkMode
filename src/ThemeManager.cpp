@@ -197,13 +197,19 @@ void SetState(int targetState, bool showOsd) {
                     DWORD_PTR res = 0;
                     SendMessageTimeoutW(hWnd, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 250, &res);
                     PostMessageW(hWnd, WM_THEMECHANGED, 0, 0);
-                    EnumChildWindows(hWnd, [](HWND hChild, LPARAM) -> BOOL {
+                    EnumChildWindows(hWnd, [](HWND hChild, LPARAM childParam) -> BOOL {
+                        if (s_broadcastGeneration.load() != (uint64_t)childParam) {
+                            return FALSE;
+                        }
                         DWORD_PTR childRes = 0;
                         SendMessageTimeoutW(hChild, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 150, &childRes);
                         PostMessageW(hChild, WM_THEMECHANGED, 0, 0);
                         InvalidateRect(hChild, NULL, TRUE);
                         return TRUE;
-                    }, 0);
+                    }, lParam);
+                    if (s_broadcastGeneration.load() != expectedGen) {
+                        return FALSE;
+                    }
                     RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME);
                 }
                 return TRUE;
@@ -273,7 +279,7 @@ void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
         ULONGLONG now = GetTickCount64();
         int newState = GetState();
         int prevState = s_lastObservedState.exchange(newState);
-        if (allowOverrideClear && prevState == 0 && newState != 0 && (now - s_lastToggleTick > 2000)) {
+        if (allowOverrideClear && prevState != -2 && prevState != newState && (now - s_lastToggleTick > 2000)) {
             ScheduleManager::ClearPowerDarkOverride();
         }
         TrayIcon::SyncUI();

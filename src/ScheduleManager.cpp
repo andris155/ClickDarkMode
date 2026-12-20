@@ -393,6 +393,8 @@ void CheckPowerRules(bool triggeredByToggleChange) {
             s_switchedToDarkByPower = false;
             if (g_Settings.scheduleMode != 0) {
                 Refresh();
+            } else if (ThemeManager::GetState() != 1) {
+                ThemeManager::SetState(1, g_Settings.scheduleShowOsd);
             }
         }
     }

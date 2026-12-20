@@ -421,7 +421,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         case WM_TIMECHANGE:
         {
-            ScheduleManager::Refresh();
+            ScheduleManager::Refresh(true);
             return 0;
         }
 
