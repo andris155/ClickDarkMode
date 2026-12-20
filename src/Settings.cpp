@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Settings.h"
 #include "LocalizationManager.h"
+#include <cmath>
 
 AppSettings g_Settings;
 
@@ -320,12 +321,12 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState)
     wchar_t latBuf[64] = { 0 };
     GetPrivateProfileStringW(L"Schedule", L"Latitude", L"47.4979", latBuf, 64, ini.c_str());
     try { s.scheduleLatitude = std::stod(latBuf); } catch (...) { s.scheduleLatitude = 47.4979; }
-    if (s.scheduleLatitude < -90.0 || s.scheduleLatitude > 90.0) s.scheduleLatitude = 47.4979;
+    if (!std::isfinite(s.scheduleLatitude) || s.scheduleLatitude < -90.0 || s.scheduleLatitude > 90.0) s.scheduleLatitude = 47.4979;
 
     wchar_t lonBuf[64] = { 0 };
     GetPrivateProfileStringW(L"Schedule", L"Longitude", L"19.0402", lonBuf, 64, ini.c_str());
     try { s.scheduleLongitude = std::stod(lonBuf); } catch (...) { s.scheduleLongitude = 19.0402; }
-    if (s.scheduleLongitude < -180.0 || s.scheduleLongitude > 180.0) s.scheduleLongitude = 19.0402;
+    if (!std::isfinite(s.scheduleLongitude) || s.scheduleLongitude < -180.0 || s.scheduleLongitude > 180.0) s.scheduleLongitude = 19.0402;
 
     wchar_t offsetBuf[32] = { 0 };
     GetPrivateProfileStringW(L"Schedule", L"SunriseOffset", L"0", offsetBuf, 32, ini.c_str());

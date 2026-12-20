@@ -261,6 +261,10 @@ bool HasNoOsdSwitch(const wchar_t* cmdLine) {
            HasCliSwitch(cmdLine, L"/no-osd");
 }
 
+void SyncObservedState() {
+    s_lastObservedState.store(GetState());
+}
+
 void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
     bool shouldSync = false;
     if (lParam == 0) {

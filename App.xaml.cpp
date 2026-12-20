@@ -602,6 +602,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 TrayIcon::Init(g_hMainWnd);
                 HotkeyManager::Register(g_hMainWnd);
                 g_OverlayWindow.Create();
+                ThemeManager::SyncObservedState();
                 ScheduleManager::Init(g_hMainWnd);
             }
 

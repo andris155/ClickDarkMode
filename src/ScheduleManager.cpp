@@ -338,7 +338,9 @@ void CheckPowerRules(bool triggeredByToggleChange) {
         s_lastOnBattery = onBattery;
         s_lastEnergySaver = energySaver;
         s_powerInitialized = true;
-        s_lastEvaluatedState = 0;
+        if (g_Settings.scheduleMode != 0) {
+            s_lastEvaluatedState = 0;
+        }
     } else if (powerReleased && !anyPowerRuleActive) {
         bool wasSwitchedByPower = s_switchedToDarkByPower;
 
