@@ -264,6 +264,24 @@ namespace UpdateManager
             return out;
         }
 
+        std::wstring EscapeBatchPercent(const std::wstring& s)
+        {
+            std::wstring out;
+            out.reserve(s.size() + 4);
+            for (wchar_t ch : s)
+            {
+                if (ch == L'%')
+                {
+                    out.append(L"%%");
+                }
+                else
+                {
+                    out.push_back(ch);
+                }
+            }
+            return out;
+        }
+
         std::wstring GetJsonString(const winrt::Windows::Data::Json::JsonObject& obj, const wchar_t* key)
         {
             try
@@ -1001,6 +1019,9 @@ namespace UpdateManager
             std::filesystem::path scriptPath = tempDir / L"apply_msi_update.cmd";
             DWORD pid = GetCurrentProcessId();
 
+            std::wstring batDownloadedPath = EscapeBatchPercent(downloadedPath);
+            std::wstring batExePath = EscapeBatchPercent(exePath);
+
             std::wstringstream ss;
             ss << L"@echo off\r\n"
                << L"chcp 65001 >nul\r\n"
@@ -1012,11 +1033,11 @@ namespace UpdateManager
                << L"  ping -n 2 127.0.0.1 >NUL\r\n"
                << L"  goto wait\r\n"
                << L")\r\n"
-               << L"msiexec.exe /i \"" << downloadedPath << L"\" /passive /norestart\r\n"
+               << L"msiexec.exe /i \"" << batDownloadedPath << L"\" /passive /norestart\r\n"
                << L"set \"ERR=%ERRORLEVEL%\"\r\n"
-               << L"if \"%ERR%\"==\"0\" start \"\" \"" << exePath << L"\"\r\n"
-               << L"if \"%ERR%\"==\"3010\" start \"\" \"" << exePath << L"\"\r\n"
-               << L"del /q \"" << downloadedPath << L"\" >NUL 2>&1\r\n"
+               << L"if \"%ERR%\"==\"0\" start \"\" \"" << batExePath << L"\"\r\n"
+               << L"if \"%ERR%\"==\"3010\" start \"\" \"" << batExePath << L"\"\r\n"
+               << L"del /q \"" << batDownloadedPath << L"\" >NUL 2>&1\r\n"
                << L"(goto) 2>nul & del \"%~f0\"\r\n";
 
             std::ofstream out(scriptPath, std::ios::binary | std::ios::trunc);
@@ -1080,6 +1101,11 @@ namespace UpdateManager
             std::filesystem::path scriptPath = tempDir / L"apply_portable_update.cmd";
             DWORD pid = GetCurrentProcessId();
 
+            std::wstring batExtractDir = EscapeBatchPercent(extractDir.wstring());
+            std::wstring batAppDir = EscapeBatchPercent(appDir.wstring());
+            std::wstring batExePath = EscapeBatchPercent(exePath);
+            std::wstring batDownloadedPath = EscapeBatchPercent(downloadedPath);
+
             std::wstringstream ss;
             ss << L"@echo off\r\n"
                << L"chcp 65001 >nul\r\n"
@@ -1091,10 +1117,13 @@ namespace UpdateManager
                << L"  ping -n 2 127.0.0.1 >NUL\r\n"
                << L"  goto wait\r\n"
                << L")\r\n"
-               << L"robocopy \"" << extractDir.wstring() << L"\" \"" << appDir.wstring() << L"\" /E /IS /IT /R:5 /W:1 /XF settings.ini *.log >NUL\r\n"
-               << L"start \"\" \"" << exePath << L"\"\r\n"
-               << L"rmdir /s /q \"" << extractDir.wstring() << L"\" >NUL 2>&1\r\n"
-               << L"del /q \"" << downloadedPath << L"\" >NUL 2>&1\r\n"
+               << L"robocopy \"" << batExtractDir << L"\" \"" << batAppDir << L"\" /E /IS /IT /R:5 /W:1 /XF settings.ini *.log >NUL\r\n"
+               << L"set \"ERR=%ERRORLEVEL%\"\r\n"
+               << L"start \"\" \"" << batExePath << L"\"\r\n"
+               << L"if %ERR% LSS 8 (\r\n"
+               << L"  rmdir /s /q \"" << batExtractDir << L"\" >NUL 2>&1\r\n"
+               << L"  del /q \"" << batDownloadedPath << L"\" >NUL 2>&1\r\n"
+               << L")\r\n"
                << L"(goto) 2>nul & del \"%~f0\"\r\n";
 
             std::ofstream out(scriptPath, std::ios::binary | std::ios::trunc);

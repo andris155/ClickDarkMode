@@ -3685,6 +3685,13 @@ namespace winrt::ThemeSwitcherApp::implementation
             pThis->ApplyTheme();
             return 0; // Prevent WinUI 3 from resetting controls to Application.RequestedTheme
         }
+        else if (uMsg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE)
+        {
+            if (pThis->m_isCapturing)
+            {
+                pThis->StopCapture();
+            }
+        }
         else if (uMsg == WM_GETMINMAXINFO)
         {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
@@ -3795,11 +3802,9 @@ namespace winrt::ThemeSwitcherApp::implementation
                                     strong->HandleCapturedKey(vkCode, capturedMods);
                                 }
                             });
+                            return 1;
                         }
-                        else
-                        {
-                            instance->HandleCapturedKey(vkCode, capturedMods);
-                        }
+                        return CallNextHookEx(s_hKeyboardHook, nCode, wParam, lParam);
                     }
                     return 1;
                 }

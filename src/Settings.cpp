@@ -230,8 +230,10 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState)
 
     // Target ("Both", "Apps", "System")
     GetPrivateProfileStringW(L"Settings", L"Target", L"Both", buf, MAX_PATH, ini.c_str());
-    if (_wcsicmp(buf, L"Apps") == 0 || _wcsicmp(buf, L"System") == 0 || _wcsicmp(buf, L"Both") == 0) {
-        s.target = buf;
+    if (_wcsicmp(buf, L"Apps") == 0) {
+        s.target = L"Apps";
+    } else if (_wcsicmp(buf, L"System") == 0) {
+        s.target = L"System";
     } else {
         s.target = L"Both";
     }
