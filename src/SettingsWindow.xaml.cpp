@@ -3433,6 +3433,24 @@ namespace winrt::ThemeSwitcherApp::implementation
             double lat = pos.Coordinate().Point().Position().Latitude;
             double lon = pos.Coordinate().Point().Position().Longitude;
 
+            if (!std::isfinite(lat) || !std::isfinite(lon) ||
+                lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ||
+                (std::abs(lat) < 0.0001 && std::abs(lon) < 0.0001))
+            {
+                this->DispatcherQueue().TryEnqueue([this, lifetime]()
+                {
+                    LocationStatusInfoBar().Severity(InfoBarSeverity::Error);
+                    LocationStatusInfoBar().Title(g_Loc.Get(L"Schedule_LocErrorTitle", L"Location Error"));
+                    LocationStatusInfoBar().Message(g_Loc.Get(L"Schedule_LocErrorMsg", L"Could not determine your location. Please check your network connection or enter coordinates manually."));
+                    LocationStatusInfoBar().IsOpen(true);
+                    LocationStatusInfoBar().Visibility(Visibility::Visible);
+
+                    DetectLocationButton().IsEnabled(true);
+                    DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
+                });
+                co_return;
+            }
+
             this->DispatcherQueue().TryEnqueue([this, lifetime, lat, lon]()
             {
                 m_isUpdatingUI = true;
