@@ -27,8 +27,6 @@
 #include "UpdateManager.h"
 #include "resource.h"
 
-#include <strsafe.h>
-#include <roerrorapi.h>
 #include <dbt.h>
 #include <wtsapi32.h>
 #pragma comment(lib, "wtsapi32.lib")

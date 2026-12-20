@@ -266,7 +266,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     SettingsWindow::~SettingsWindow()
     {
-        StopCapture(false);
+        StopCapture();
         if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
         FlushPendingSave();
         if (m_hwnd)
@@ -277,11 +277,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             DestroyIcon(m_hIconBig);
             m_hIconBig = nullptr;
-        }
-        if (m_hIconSmall)
-        {
-            DestroyIcon(m_hIconSmall);
-            m_hIconSmall = nullptr;
         }
     }
 
@@ -456,7 +451,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 m_appWindow.Closing([this](auto&&, Microsoft::UI::Windowing::AppWindowClosingEventArgs const&)
                 {
                     m_isClosing = true;
-                    StopCapture(false);
+                    StopCapture();
                     if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
                     if (m_pendingSave || g_Settings.settingsWindowHasPlacement)
                     {
@@ -489,7 +484,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
             FlushPendingSave();
-            StopCapture(false);
+            StopCapture();
             s_settingsWindow = nullptr;
         });
 
@@ -1634,11 +1629,6 @@ namespace winrt::ThemeSwitcherApp::implementation
                 hTitleIcon = m_hIconBig;
                 destroyTitleIcon = false;
             }
-            if (!hTitleIcon && m_hIconSmall)
-            {
-                hTitleIcon = m_hIconSmall;
-                destroyTitleIcon = false;
-            }
             if (hTitleIcon)
             {
                 auto wbTitle = HIconToWriteableBitmap(hTitleIcon, 48, 48);
@@ -2460,7 +2450,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             if (m_isCapturing && m_captureTarget == target)
             {
-                StopCapture(false);
+                StopCapture();
             }
             else
             {
@@ -2498,7 +2488,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         // Reset Hotkeys Button
         ResetHotkeysButton().Click([this](auto&&, auto&&)
         {
-            StopCapture(false);
+            StopCapture();
             g_Settings.hotkey = L"^!t";
             g_Settings.darkHotkey = L"^!d";
             g_Settings.lightHotkey = L"^!l";
@@ -3663,10 +3653,6 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (uMsg == WM_GETICON)
         {
-            if ((wParam == ICON_SMALL || wParam == 2 /*ICON_SMALL2*/) && pThis->m_hIconSmall)
-            {
-                return reinterpret_cast<LRESULT>(pThis->m_hIconSmall);
-            }
             if (pThis->m_hIconBig)
             {
                 return reinterpret_cast<LRESULT>(pThis->m_hIconBig);
@@ -3792,7 +3778,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void SettingsWindow::StartCapture(int target)
     {
-        StopCapture(false);
+        StopCapture();
         m_isCapturing = true;
         m_captureTarget = target;
         s_currentCaptureInstance = this;
@@ -3803,7 +3789,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         s_hKeyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandleW(NULL), 0);
     }
 
-    void SettingsWindow::StopCapture(bool)
+    void SettingsWindow::StopCapture()
     {
         if (s_hKeyboardHook)
         {
@@ -3823,7 +3809,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (vkCode == VK_ESCAPE)
         {
-            StopCapture(false);
+            StopCapture();
             return;
         }
 
@@ -3833,7 +3819,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         else g_Settings.hotkey = formatted;
         g_Settings.Save();
 
-        StopCapture(true);
+        StopCapture();
 
         if (g_Settings.hotkeyEnabled || g_Settings.forceHotkeysEnabled)
         {
@@ -3864,7 +3850,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void SettingsWindow::HideWindow()
     {
-        StopCapture(false);
+        StopCapture();
         FlushPendingSave();
         if (m_appWindow)
         {
@@ -3919,7 +3905,7 @@ void CloseSettingsWindow()
             if (impl)
             {
                 impl->SetExiting(true);
-                impl->StopCapture(false);
+                impl->StopCapture();
                 impl->SetClosing(true);
                 try { impl->SystemBackdrop(nullptr); } catch (...) {}
             }

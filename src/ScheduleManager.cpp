@@ -4,7 +4,6 @@
 #include "ThemeManager.h"
 #include "ThemeHelper.h"
 #include "Settings.h"
-#include "LocalizationManager.h"
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.Windows.System.Power.h>
 #include <powersetting.h>

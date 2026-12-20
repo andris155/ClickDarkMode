@@ -10,7 +10,6 @@
 #include "ThemeHelper.h"
 #include "ThemeManager.h"
 #include "LocalizationManager.h"
-#include "resource.h"
 
 #include <microsoft.ui.xaml.window.h>
 #include <winrt/Microsoft.UI.Interop.h>

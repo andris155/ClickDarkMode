@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "OverlayWindow.h"
 #include "OverlayWindow.xaml.h"
-#include "ThemeHelper.h"
 
 OverlayWindow g_OverlayWindow;
 

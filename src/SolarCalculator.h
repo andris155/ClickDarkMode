@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <windows.h>
-#include <string>
 
 namespace SolarCalculator {
 

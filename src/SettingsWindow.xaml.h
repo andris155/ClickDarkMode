@@ -25,7 +25,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void UpdateHotkeyVisibility();
 
         void StartCapture(int target = 0);
-        void StopCapture(bool saveKey);
+        void StopCapture();
         void HandleCapturedKey(UINT vkCode, UINT mods);
         void UpdateCaptureHint(UINT mods);
         void UpdateHotkeyButtonPreviews();
@@ -77,7 +77,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_saveDebounceTimer{ nullptr };
         bool m_pendingSave{ false };
         HICON m_hIconBig{ nullptr };
-        HICON m_hIconSmall{ nullptr };
 
         bool m_isCapturing{ false };
         int m_captureTarget{ 0 }; // 0 = Toggle, 1 = Force Dark, 2 = Force Light
