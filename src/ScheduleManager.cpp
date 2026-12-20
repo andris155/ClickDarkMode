@@ -20,18 +20,6 @@ static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_tickTimer{ null
 static bool s_scheduleTimerActive = false;
 static bool s_powerRuleDeferred = false;
 
-struct SolarCache {
-    bool valid = false;
-    WORD year = 0;
-    WORD month = 0;
-    WORD day = 0;
-    double lat = 0.0;
-    double lon = 0.0;
-    int tzOffsetMinutes = 0;
-    SolarCalculator::SolarTimes times{};
-};
-static SolarCache s_solarCache;
-
 static void UpdateScheduleTimer() {
     bool needTimer = (g_Settings.scheduleMode != 0) || s_powerRuleDeferred;
     if (needTimer && !s_scheduleTimerActive) {
@@ -47,21 +35,6 @@ static void UpdateScheduleTimer() {
     }
 }
 
-static SolarCalculator::SolarTimes GetCachedSolarTimes(double lat, double lon, const SYSTEMTIME& st) {
-    int tzOffsetMinutes = SolarCalculator::GetCurrentTzOffsetMinutes();
-    if (s_solarCache.valid &&
-        s_solarCache.year == st.wYear &&
-        s_solarCache.month == st.wMonth &&
-        s_solarCache.day == st.wDay &&
-        s_solarCache.lat == lat &&
-        s_solarCache.lon == lon &&
-        s_solarCache.tzOffsetMinutes == tzOffsetMinutes) {
-        return s_solarCache.times;
-    }
-    SolarCalculator::SolarTimes times = SolarCalculator::Calculate(lat, lon, st);
-    s_solarCache = { true, st.wYear, st.wMonth, st.wDay, lat, lon, tzOffsetMinutes, times };
-    return times;
-}
 static int s_lastEvaluatedState = -1;
 static int s_manualOverrideDesiredState = -1;
 static bool s_lastOnBattery = false;
@@ -208,7 +181,7 @@ TodaySunInfo GetTodaySunInfo(double lat, double lon) {
     TodaySunInfo info;
     SYSTEMTIME st;
     GetLocalTime(&st);
-    auto times = GetCachedSolarTimes(lat, lon, st);
+    auto times = SolarCalculator::Calculate(lat, lon, st);
     if (times.hasSunrise && times.hasSunset) {
         info.valid = true;
         info.riseHour = times.sunriseHour;
@@ -258,7 +231,7 @@ static int GetScheduleOnlyDesiredState() {
         }
     } else if (g_Settings.scheduleMode == 2) {
         // Sunrise / Sunset Sync
-        auto times = GetCachedSolarTimes(g_Settings.scheduleLatitude, g_Settings.scheduleLongitude, st);
+        auto times = SolarCalculator::Calculate(g_Settings.scheduleLatitude, g_Settings.scheduleLongitude, st);
         if (times.hasSunrise && times.hasSunset) {
             int riseM = (times.sunriseHour * 60 + times.sunriseMinute + g_Settings.scheduleSunriseOffset) % 1440;
             if (riseM < 0) riseM += 1440;
@@ -330,7 +303,6 @@ void Refresh(bool clearManualOverride) {
         s_manualOverrideDesiredState = -1;
     }
     s_lastEvaluatedState = -1;
-    s_solarCache.valid = false;
     UpdateScheduleTimer();
     Tick();
 }
