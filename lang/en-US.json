@@ -254,6 +254,8 @@
   "Schedule_Sunrise": "Sunrise",
   "Schedule_Sunset": "Sunset",
   "Schedule_Polar": "Polar day / night (no transition)",
+  "Schedule_PolarDay": "Polar day (always light, no sunset)",
+  "Schedule_PolarNight": "Polar night (always dark, no sunrise)",
 
   "Common_On": "On",
   "Common_Off": "Off",

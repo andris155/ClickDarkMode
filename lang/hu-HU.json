@@ -254,6 +254,8 @@
   "Schedule_Sunrise": "Napkelte",
   "Schedule_Sunset": "Napnyugta",
   "Schedule_Polar": "Sarki nappal / éjszaka (nincs átmenet)",
+  "Schedule_PolarDay": "Sarki nappal (mindig világos, nincs napnyugta)",
+  "Schedule_PolarNight": "Sarki éjszaka (mindig sötét, nincs napkelte)",
 
   "Common_On": "Be",
   "Common_Off": "Ki",

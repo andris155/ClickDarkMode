@@ -3565,6 +3565,14 @@ namespace winrt::ThemeSwitcherApp::implementation
                 sunsetLabel.c_str(), setBuf);
             SunPreviewStatusText().Text(buf);
         }
+        else if (info.isPolarDay)
+        {
+            SunPreviewStatusText().Text(g_Loc.Get(L"Schedule_PolarDay", L"Polar day (always light, no sunset)").c_str());
+        }
+        else if (info.isPolarNight)
+        {
+            SunPreviewStatusText().Text(g_Loc.Get(L"Schedule_PolarNight", L"Polar night (always dark, no sunrise)").c_str());
+        }
         else
         {
             SunPreviewStatusText().Text(g_Loc.Get(L"Schedule_Polar", L"Polar day / night (no transition)").c_str());

@@ -182,6 +182,8 @@ TodaySunInfo GetTodaySunInfo(double lat, double lon) {
     SYSTEMTIME st;
     GetLocalTime(&st);
     auto times = SolarCalculator::Calculate(lat, lon, st);
+    info.isPolarDay = times.isPolarDay;
+    info.isPolarNight = times.isPolarNight;
     if (times.hasSunrise && times.hasSunset) {
         info.valid = true;
         info.riseHour = times.sunriseHour;

@@ -271,6 +271,32 @@ void SyncObservedState() {
     s_lastObservedState.store(GetState());
 }
 
+static void SyncColorPrevalenceOnExternalDark() {
+    if (!g_Settings.restoreColorPrevalenceOnDark) return;
+    if (g_Settings.target != L"System" && g_Settings.target != L"Both") return;
+    if (ReadRegKey(L"SystemUsesLightTheme", 1) != 0) return;
+
+    g_Settings.restoreColorPrevalenceOnDark = false;
+    g_Settings.Save();
+    if (ReadRegKey(L"ColorPrevalence", 0) == 0) {
+        WriteRegKey(L"ColorPrevalence", 1);
+        try {
+            std::thread([]() {
+                DWORD_PTR dwResult = 0;
+                SendMessageTimeoutW(
+                    HWND_BROADCAST,
+                    WM_SETTINGCHANGE,
+                    0,
+                    (LPARAM)L"UserColorPrevalence",
+                    SMTO_ABORTIFHUNG,
+                    350,
+                    &dwResult
+                );
+            }).detach();
+        } catch (...) {}
+    }
+}
+
 void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
     bool shouldSync = false;
     if (lParam == 0) {
@@ -292,9 +318,12 @@ void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
         ULONGLONG lastToggle = s_lastToggleTick.load();
         ULONGLONG lastBroadcastEnd = s_lastBroadcastEndTick.load();
         ULONGLONG lastSelfTick = (lastToggle > lastBroadcastEnd) ? lastToggle : lastBroadcastEnd;
-        if (allowOverrideClear && prevState != -2 && prevState != newState && !IsBusy() &&
-            (lastSelfTick == 0 || (now >= lastSelfTick && (now - lastSelfTick > 2000)))) {
+        bool isExternal = !IsBusy() && (lastSelfTick == 0 || (now >= lastSelfTick && (now - lastSelfTick > 2000)));
+        if (allowOverrideClear && prevState != -2 && prevState != newState && isExternal) {
             ScheduleManager::ClearPowerDarkOverride();
+        }
+        if (isExternal) {
+            SyncColorPrevalenceOnExternalDark();
         }
         TrayIcon::SyncUI();
         OnSettingsThemeChanged();
