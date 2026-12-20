@@ -17,6 +17,21 @@ struct SolarTimes {
     int sunsetMinute = 0;
 };
 
+inline int GetCurrentTzOffsetMinutes() {
+    TIME_ZONE_INFORMATION tzi = { 0 };
+    DWORD tzRes = GetTimeZoneInformation(&tzi);
+    if (tzRes == TIME_ZONE_ID_INVALID) {
+        return 0;
+    }
+    int offsetMinutes = -tzi.Bias;
+    if (tzRes == TIME_ZONE_ID_DAYLIGHT) {
+        offsetMinutes -= tzi.DaylightBias;
+    } else if (tzRes == TIME_ZONE_ID_STANDARD) {
+        offsetMinutes -= tzi.StandardBias;
+    }
+    return offsetMinutes;
+}
+
 inline SolarTimes Calculate(double lat, double lon, const SYSTEMTIME& stLocal) {
     SolarTimes result;
     const double pi = 3.14159265358979323846;
@@ -32,17 +47,7 @@ inline SolarTimes Calculate(double lat, double lon, const SYSTEMTIME& stLocal) {
     int n = daysBeforeMonth[monthIdx] + stLocal.wDay;
     if (isLeap && stLocal.wMonth > 2) n++;
 
-    TIME_ZONE_INFORMATION tzi = { 0 };
-    DWORD tzRes = GetTimeZoneInformation(&tzi);
-    double tzOffsetHours = 0.0;
-    if (tzRes != TIME_ZONE_ID_INVALID) {
-        tzOffsetHours = -(double)tzi.Bias / 60.0;
-        if (tzRes == TIME_ZONE_ID_DAYLIGHT) {
-            tzOffsetHours -= (double)tzi.DaylightBias / 60.0;
-        } else if (tzRes == TIME_ZONE_ID_STANDARD) {
-            tzOffsetHours -= (double)tzi.StandardBias / 60.0;
-        }
-    }
+    double tzOffsetHours = (double)GetCurrentTzOffsetMinutes() / 60.0;
 
     auto calcSunTime = [&](bool isSunrise, double& outLocalHour) -> bool {
         double lngHour = lon / 15.0;

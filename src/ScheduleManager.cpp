@@ -27,6 +27,7 @@ struct SolarCache {
     WORD day = 0;
     double lat = 0.0;
     double lon = 0.0;
+    int tzOffsetMinutes = 0;
     SolarCalculator::SolarTimes times{};
 };
 static SolarCache s_solarCache;
@@ -47,16 +48,18 @@ static void UpdateScheduleTimer() {
 }
 
 static SolarCalculator::SolarTimes GetCachedSolarTimes(double lat, double lon, const SYSTEMTIME& st) {
+    int tzOffsetMinutes = SolarCalculator::GetCurrentTzOffsetMinutes();
     if (s_solarCache.valid &&
         s_solarCache.year == st.wYear &&
         s_solarCache.month == st.wMonth &&
         s_solarCache.day == st.wDay &&
         s_solarCache.lat == lat &&
-        s_solarCache.lon == lon) {
+        s_solarCache.lon == lon &&
+        s_solarCache.tzOffsetMinutes == tzOffsetMinutes) {
         return s_solarCache.times;
     }
     SolarCalculator::SolarTimes times = SolarCalculator::Calculate(lat, lon, st);
-    s_solarCache = { true, st.wYear, st.wMonth, st.wDay, lat, lon, times };
+    s_solarCache = { true, st.wYear, st.wMonth, st.wDay, lat, lon, tzOffsetMinutes, times };
     return times;
 }
 static int s_lastEvaluatedState = -1;

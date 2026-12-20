@@ -12,11 +12,13 @@
 namespace ThemeManager {
 
 static const wchar_t* REG_PERSONALIZE = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-static std::atomic<bool> s_isBusy{ false };
+static std::atomic<int> s_activeBroadcasts{ 0 };
+static std::atomic<uint64_t> s_broadcastGeneration{ 0 };
 static std::atomic<ULONGLONG> s_lastToggleTick{ 0 };
+static std::atomic<bool> s_restoreColorPrevalenceOnDark{ false };
 
 bool IsBusy() {
-    return s_isBusy.load();
+    return s_activeBroadcasts.load() > 0;
 }
 
 int ReadRegKey(const wchar_t* valueName, int defaultValue) {
@@ -64,9 +66,8 @@ int GetNextToggleState() {
 }
 
 void SetState(int targetState, bool showOsd) {
-    if (s_isBusy) return;
-    s_isBusy = true;
     s_lastToggleTick = GetTickCount64();
+    uint64_t gen = ++s_broadcastGeneration;
 
     if (showOsd) {
         g_OverlayWindow.Show(targetState, g_Settings.target);
@@ -81,6 +82,19 @@ void SetState(int targetState, bool showOsd) {
     }
 
     if (switchesSystem) {
+        if (targetState == 1) {
+            // Avoid invalid (SystemUsesLightTheme=1, ColorPrevalence=1) state on Windows 11
+            // that can cause taskbar/Start color mismatches when switching Dark -> Light.
+            if (ReadRegKey(L"ColorPrevalence", 0) == 1) {
+                s_restoreColorPrevalenceOnDark = true;
+                WriteRegKey(L"ColorPrevalence", 0);
+            }
+        } else if (targetState == 0) {
+            // Restore the user's taskbar/Start accent color preference when returning to Dark mode.
+            if (s_restoreColorPrevalenceOnDark.exchange(false)) {
+                WriteRegKey(L"ColorPrevalence", 1);
+            }
+        }
         WriteRegKey(L"SystemUsesLightTheme", (DWORD)targetState);
     }
 
@@ -88,80 +102,100 @@ void SetState(int targetState, bool showOsd) {
     OnSettingsThemeChanged();
 
     // Broadcast theme change notification to all top-level windows asynchronously
-    // in a worker thread so the main UI thread never stalls and OSD displays instantly!
+    // in a worker thread so the main UI thread never stalls and OSD displays instantly.
+    // Subsequent toggles supersede older broadcasts via s_broadcastGeneration rather than
+    // being blocked by a slow or hung window.
+    s_activeBroadcasts.fetch_add(1);
     try {
-        std::thread([targetState, switchesSystem]()
+        std::thread([switchesSystem, gen]()
         {
+            struct ActiveGuard {
+                ~ActiveGuard() { s_activeBroadcasts.fetch_sub(1); }
+            } guard;
+
+            auto isSuperseded = [gen]() {
+                return s_broadcastGeneration.load() != gen;
+            };
+
             DWORD_PTR dwResult = 0;
 
             // 1. Notify immersive / modern apps (XAML / WinUI 3)
+            if (isSuperseded()) return;
             SendMessageTimeoutW(
                 HWND_BROADCAST,
                 WM_SETTINGCHANGE,
                 0,
                 (LPARAM)L"ImmersiveColorSet",
                 SMTO_ABORTIFHUNG,
-                1500,
+                500,
                 &dwResult
             );
 
             // 2. Notify classic theme elements and visual styles
+            if (isSuperseded()) return;
             SendMessageTimeoutW(
                 HWND_BROADCAST,
                 WM_THEMECHANGED,
                 0,
                 0,
                 SMTO_ABORTIFHUNG,
-                1500,
+                500,
                 &dwResult
             );
 
             // 2b. Notify system color changes (classic Win32 / MFC / Qt palette updates)
+            if (isSuperseded()) return;
             SendMessageTimeoutW(
                 HWND_BROADCAST,
                 WM_SYSCOLORCHANGE,
                 0,
                 0,
                 SMTO_ABORTIFHUNG,
-                1000,
+                350,
                 &dwResult
             );
 
             // 3. Notify Windows theme elements
+            if (isSuperseded()) return;
             SendMessageTimeoutW(
                 HWND_BROADCAST,
                 WM_SETTINGCHANGE,
                 0,
                 (LPARAM)L"WindowsThemeElement",
                 SMTO_ABORTIFHUNG,
-                1000,
+                350,
                 &dwResult
             );
 
             // 3b. Re-sync taskbar/shell color prevalence on Windows 11 when System theme changes
-            // (without modifying the user's accent color or ColorPrevalence registry setting)
             if (switchesSystem) {
+                if (isSuperseded()) return;
                 SendMessageTimeoutW(
                     HWND_BROADCAST,
                     WM_SETTINGCHANGE,
                     0,
                     (LPARAM)L"UserColorPrevalence",
                     SMTO_ABORTIFHUNG,
-                    1000,
+                    350,
                     &dwResult
                 );
             }
 
             // 4. Directly target Task Manager (which uses both Win32 command bar and WinUI island)
-            EnumWindows([](HWND hWnd, LPARAM) -> BOOL {
+            if (isSuperseded()) return;
+            EnumWindows([](HWND hWnd, LPARAM lParam) -> BOOL {
+                uint64_t expectedGen = (uint64_t)lParam;
+                if (s_broadcastGeneration.load() != expectedGen) {
+                    return FALSE;
+                }
                 wchar_t className[64] = { 0 };
                 if (GetClassNameW(hWnd, className, 64) && _wcsicmp(className, L"TaskManagerWindow") == 0) {
                     DWORD_PTR res = 0;
-                    SendMessageTimeoutW(hWnd, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 500, &res);
+                    SendMessageTimeoutW(hWnd, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 250, &res);
                     PostMessageW(hWnd, WM_THEMECHANGED, 0, 0);
                     EnumChildWindows(hWnd, [](HWND hChild, LPARAM) -> BOOL {
                         DWORD_PTR childRes = 0;
-                        SendMessageTimeoutW(hChild, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 250, &childRes);
+                        SendMessageTimeoutW(hChild, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 150, &childRes);
                         PostMessageW(hChild, WM_THEMECHANGED, 0, 0);
                         InvalidateRect(hChild, NULL, TRUE);
                         return TRUE;
@@ -169,19 +203,16 @@ void SetState(int targetState, bool showOsd) {
                     RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME);
                 }
                 return TRUE;
-            }, 0);
-
-            s_lastToggleTick = GetTickCount64();
-            s_isBusy = false;
+            }, (LPARAM)gen);
         }).detach();
     } catch (...) {
-        s_isBusy = false;
+        s_activeBroadcasts.fetch_sub(1);
     }
 }
 
 void Toggle(bool fromHotkey, bool forceNoOsd) {
     ULONGLONG now = GetTickCount64();
-    if (s_isBusy || (s_lastToggleTick > 0 && (now - s_lastToggleTick) < (ULONGLONG)g_Settings.toggleDelayMs)) {
+    if (s_lastToggleTick > 0 && (now - s_lastToggleTick) < (ULONGLONG)g_Settings.toggleDelayMs) {
         return;
     }
 
