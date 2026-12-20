@@ -6,15 +6,10 @@
 #include "resource.h"
 #include <winrt/Microsoft.Windows.AppLifecycle.h>
 
-#pragma comment(lib, "dwmapi.lib")
-#pragma comment(lib, "shcore.lib")
-#pragma comment(lib, "comctl32.lib")
-
 int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ PWSTR pCmdLine, _In_ int nCmdShow)
 {
     UNREFERENCED_PARAMETER(hInstance);
     UNREFERENCED_PARAMETER(hPrevInstance);
-    UNREFERENCED_PARAMETER(pCmdLine);
     UNREFERENCED_PARAMETER(nCmdShow);
 
     // Ensure Per-Monitor V2 DPI awareness is active

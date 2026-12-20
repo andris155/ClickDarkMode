@@ -193,10 +193,6 @@ TodaySunInfo GetTodaySunInfo(double lat, double lon) {
         info.effectiveRiseMin = effRise % 60;
         info.effectiveSetHour = effSet / 60;
         info.effectiveSetMin = effSet % 60;
-
-        wchar_t buf[128];
-        swprintf_s(buf, L"%02d:%02d | %02d:%02d", info.riseHour, info.riseMin, info.setHour, info.setMin);
-        info.text = buf;
     }
     return info;
 }

@@ -21,9 +21,6 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "dwmapi.lib")
-
 namespace TrayIcon {
 
 static LRESULT CALLBACK TrayMenuAnchorSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR /*dwRefData*/) {

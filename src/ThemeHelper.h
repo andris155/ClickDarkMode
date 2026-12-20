@@ -6,7 +6,6 @@
 #include <winrt/Windows.UI.h>
 #include <winrt/Windows.UI.ViewManagement.h>
 
-#pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "shell32.lib")
 
 class ThemeHelper {

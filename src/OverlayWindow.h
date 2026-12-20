@@ -10,7 +10,6 @@ public:
 
     bool Create();
     void Show(int themeState, const std::wstring& target);
-    void Hide();
     void Destroy();
     void ResetGraphicsResources();
     void RefreshOnDisplayChange();

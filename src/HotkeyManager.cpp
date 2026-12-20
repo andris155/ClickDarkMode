@@ -175,12 +175,6 @@ std::wstring FormatPreview(const ParsedHotkey& hk) {
     return preview;
 }
 
-std::wstring FormatPreview(bool useWin, const std::wstring& baseHk) {
-    std::wstring full = (useWin ? L"#" : L"") + baseHk;
-    ParsedHotkey parsed = ParseAhkHotkey(full);
-    return FormatPreview(parsed);
-}
-
 static bool RegisterSingleHotkey(HWND target, int id, const std::wstring& hkStr) {
     if (hkStr.empty()) return false;
     ParsedHotkey hk = ParseAhkHotkey(hkStr);

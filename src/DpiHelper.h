@@ -5,8 +5,6 @@
 #include <winrt/Microsoft.UI.Interop.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 
-#pragma comment(lib, "shcore.lib")
-
 class DpiHelper {
 public:
     static UINT GetDpiForDisplayArea(winrt::Microsoft::UI::Windowing::DisplayArea const& displayArea) {

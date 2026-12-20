@@ -63,15 +63,6 @@ void OverlayWindow::SyncWithSystem()
     }
 }
 
-void OverlayWindow::Hide()
-{
-    if (s_overlayWindow)
-    {
-        auto p = winrt::get_self<winrt::ThemeSwitcherApp::implementation::OverlayWindow>(s_overlayWindow);
-        if (p) p->HideWindow();
-    }
-}
-
 void OverlayWindow::Destroy()
 {
     if (s_overlayWindow)

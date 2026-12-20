@@ -26,7 +26,6 @@ struct TodaySunInfo {
     int effectiveRiseMin = 0;
     int effectiveSetHour = 0;
     int effectiveSetMin = 0;
-    std::wstring text;
 };
 
 TodaySunInfo GetTodaySunInfo(double lat, double lon);
