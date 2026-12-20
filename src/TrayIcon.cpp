@@ -68,6 +68,7 @@ static winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem s_exitItem{ nullptr 
 static HWND s_hTrayMenuWnd = NULL;
 static std::atomic<bool> s_isMenuOpen{ false };
 static std::atomic<ULONGLONG> s_lastMenuCloseTick{ 0 };
+static ULONGLONG s_lastTrayLeftClick = 0;
 static ULONGLONG s_lastTrayRightClick = 0;
 
 typedef int(WINAPI* PFN_PickIconDlg)(HWND, LPWSTR, UINT, int*);
@@ -859,8 +860,13 @@ void HandleTrayMessage(WPARAM, LPARAM lParam) {
 
         case WM_LBUTTONUP:
         case NIN_SELECT:
+        {
+            ULONGLONG now = GetTickCount64();
+            if (s_lastTrayLeftClick > 0 && (now - s_lastTrayLeftClick) < 50) break;
+            s_lastTrayLeftClick = now;
             ThemeManager::Toggle();
             break;
+        }
 
         case WM_RBUTTONUP:
         case WM_CONTEXTMENU:

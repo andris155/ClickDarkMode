@@ -40,7 +40,9 @@ std::wstring LocalizationManager::GetWindowsDisplayLanguage() const {
                         for (const auto& entry : fs::directory_iterator(m_langDir)) {
                             if (entry.is_regular_file() && entry.path().extension() == L".json") {
                                 std::wstring stem = entry.path().stem().wstring();
-                                if (stem.rfind(prefix, 0) == 0) {
+                                if (_wcsicmp(stem.c_str(), prefix.c_str()) == 0 ||
+                                    (stem.size() > prefix.size() && stem[prefix.size()] == L'-' &&
+                                     _wcsnicmp(stem.c_str(), prefix.c_str(), prefix.size()) == 0)) {
                                     return stem;
                                 }
                             }
@@ -489,7 +491,9 @@ void LocalizationManager::SetLanguage(const std::wstring& langCode) {
                 for (const auto& entry : fs::directory_iterator(m_langDir)) {
                     if (entry.is_regular_file() && entry.path().extension() == L".json") {
                         std::wstring fn = entry.path().stem().wstring();
-                        if (fn.rfind(baseLang, 0) == 0) {
+                        if (_wcsicmp(fn.c_str(), baseLang.c_str()) == 0 ||
+                            (fn.size() > baseLang.size() && fn[baseLang.size()] == L'-' &&
+                             _wcsnicmp(fn.c_str(), baseLang.c_str(), baseLang.size()) == 0)) {
                             if (LoadLanguageFile(entry.path().wstring(), m_strings, c, n)) {
                                 m_effectiveLang = c;
                                 break;

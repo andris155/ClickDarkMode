@@ -359,9 +359,10 @@ namespace winrt::ThemeSwitcherApp::implementation
                 int minW = MulDiv(640, dpi, 96);
                 int minH = MulDiv(500, dpi, 96);
 
+                bool restoredPlacement = false;
                 if (g_Settings.settingsWindowHasPlacement &&
-                    g_Settings.settingsWindowWidth >= minW &&
-                    g_Settings.settingsWindowHeight >= minH)
+                    g_Settings.settingsWindowWidth > 0 &&
+                    g_Settings.settingsWindowHeight > 0)
                 {
                     winrt::Windows::Graphics::RectInt32 savedRc = {
                         g_Settings.settingsWindowX,
@@ -371,25 +372,36 @@ namespace winrt::ThemeSwitcherApp::implementation
                     };
                     auto savedArea = Microsoft::UI::Windowing::DisplayArea::GetFromRect(
                         savedRc, Microsoft::UI::Windowing::DisplayAreaFallback::Nearest);
-                    auto savedWork = savedArea.WorkArea();
-                    int monW = savedWork.Width;
-                    int monH = savedWork.Height;
+                    UINT savedDpi = DpiHelper::GetDpiForDisplayArea(savedArea);
+                    if (savedDpi == 0) savedDpi = dpi;
+                    int savedMinW = MulDiv(640, savedDpi, 96);
+                    int savedMinH = MulDiv(500, savedDpi, 96);
 
-                    int width = (std::clamp)(g_Settings.settingsWindowWidth, minW, (std::max)(minW, monW));
-                    int height = (std::clamp)(g_Settings.settingsWindowHeight, minH, (std::max)(minH, monH));
-                    int x = (std::clamp)(g_Settings.settingsWindowX, savedWork.X, (std::max)(savedWork.X, savedWork.X + savedWork.Width - width));
-                    int y = (std::clamp)(g_Settings.settingsWindowY, savedWork.Y, (std::max)(savedWork.Y, savedWork.Y + savedWork.Height - height));
-
-                    m_appWindow.MoveAndResize({ x, y, width, height });
-                    if (g_Settings.settingsWindowMaximized)
+                    if (g_Settings.settingsWindowWidth >= savedMinW &&
+                        g_Settings.settingsWindowHeight >= savedMinH)
                     {
-                        if (auto presenter = m_appWindow.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
+                        auto savedWork = savedArea.WorkArea();
+                        int monW = savedWork.Width;
+                        int monH = savedWork.Height;
+
+                        int width = (std::clamp)(g_Settings.settingsWindowWidth, savedMinW, (std::max)(savedMinW, monW));
+                        int height = (std::clamp)(g_Settings.settingsWindowHeight, savedMinH, (std::max)(savedMinH, monH));
+                        int x = (std::clamp)(g_Settings.settingsWindowX, savedWork.X, (std::max)(savedWork.X, savedWork.X + savedWork.Width - width));
+                        int y = (std::clamp)(g_Settings.settingsWindowY, savedWork.Y, (std::max)(savedWork.Y, savedWork.Y + savedWork.Height - height));
+
+                        m_appWindow.MoveAndResize({ x, y, width, height });
+                        if (g_Settings.settingsWindowMaximized)
                         {
-                            presenter.Maximize();
+                            if (auto presenter = m_appWindow.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
+                            {
+                                presenter.Maximize();
+                            }
                         }
+                        restoredPlacement = true;
                     }
                 }
-                else
+
+                if (!restoredPlacement)
                 {
                     int width = DpiHelper::Scale(1200, dpi);
                     int height = DpiHelper::Scale(750, dpi);
@@ -1437,6 +1449,13 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
 
         auto dispatcher = DispatcherQueue();
+        if (!dispatcher)
+        {
+            m_updateCheckInProgress = false;
+            CheckUpdatesButton().IsEnabled(true);
+            CheckUpdatesButtonText().Text(g_Loc.Get(L"Update_BtnCheck", L"Check for updates"));
+            return;
+        }
         auto weakThis = get_weak();
         UpdateManager::CheckForUpdatesAsync([weakThis, dispatcher, userInitiated](UpdateManager::CheckResult res)
         {
@@ -1517,6 +1536,15 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         UpdateManager::ReleaseInfo releaseCopy = m_availableUpdate;
         auto dispatcher = DispatcherQueue();
+        if (!dispatcher)
+        {
+            m_updateDownloadInProgress = false;
+            UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
+            DownloadInstallUpdateButton().IsEnabled(true);
+            CheckUpdatesButton().IsEnabled(true);
+            SkipUpdateButton().IsEnabled(true);
+            return;
+        }
         auto weakThis = get_weak();
         auto lastPct = std::make_shared<int>(-1);
 
@@ -2782,7 +2810,7 @@ namespace winrt::ThemeSwitcherApp::implementation
     void SettingsWindow::UpdateLocalizedStrings()
     {
         AppTitleBar().Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
-        m_appWindow.Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
+        if (m_appWindow) m_appWindow.Title(g_Loc.Get(L"App_Title", L"ClickDarkMode"));
         if (m_hwnd) SetWindowTextW(m_hwnd, g_Loc.Get(L"App_Title", L"ClickDarkMode").c_str());
         SettingsSearchBox().PlaceholderText(g_Loc.Get(L"Search_Placeholder", L"Search settings"));
         SearchResultsHeaderTitle().Text(g_Loc.Get(L"SearchResults_Title", L"Search Results"));
