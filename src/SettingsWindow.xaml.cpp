@@ -51,6 +51,7 @@ using namespace winrt::Microsoft::UI::Xaml::Controls;
 static HHOOK s_hKeyboardHook = NULL;
 static winrt::ThemeSwitcherApp::implementation::SettingsWindow* s_currentCaptureInstance = nullptr;
 static UINT s_captureMods = 0;
+static UINT s_captureModMask = 0; // Individual L/R modifier bits for accurate release tracking
 static winrt::ThemeSwitcherApp::SettingsWindow s_settingsWindow{ nullptr };
 
 namespace
@@ -3322,6 +3323,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             dq.TryEnqueue([this, lifetime, succeeded, canceled]()
             {
+                if (m_isClosing || m_isAppExiting) return;
                 ExportSettingsButton().IsEnabled(true);
                 ImportSettingsButton().IsEnabled(true);
                 if (!canceled)
@@ -3373,6 +3375,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             dq.TryEnqueue([this, lifetime, succeeded, canceled]()
             {
+                if (m_isClosing || m_isAppExiting) return;
                 ExportSettingsButton().IsEnabled(true);
                 ImportSettingsButton().IsEnabled(true);
                 if (!canceled)
@@ -3394,26 +3397,37 @@ namespace winrt::ThemeSwitcherApp::implementation
     winrt::fire_and_forget SettingsWindow::DetectLocationAsync()
     {
         auto lifetime = get_strong();
+        auto dq = this->DispatcherQueue();
 
         DetectLocationButton().IsEnabled(false);
         DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_LocDetecting", L"Detecting..."));
+
+        auto showLocationError = [this, lifetime, dq](InfoBarSeverity severity, const wchar_t* titleKey, const wchar_t* titleDef, const wchar_t* msgKey, const wchar_t* msgDef)
+        {
+            if (!dq) return;
+            dq.TryEnqueue([this, lifetime, severity, titleKey, titleDef, msgKey, msgDef]()
+            {
+                if (m_isClosing || m_isAppExiting) return;
+                LocationStatusInfoBar().Severity(severity);
+                LocationStatusInfoBar().Title(g_Loc.Get(titleKey, titleDef));
+                LocationStatusInfoBar().Message(g_Loc.Get(msgKey, msgDef));
+                LocationStatusInfoBar().IsOpen(true);
+                LocationStatusInfoBar().Visibility(Visibility::Visible);
+
+                DetectLocationButton().IsEnabled(true);
+                DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
+            });
+        };
 
         try
         {
             auto access = co_await winrt::Windows::Devices::Geolocation::Geolocator::RequestAccessAsync();
             if (access != winrt::Windows::Devices::Geolocation::GeolocationAccessStatus::Allowed)
             {
-                this->DispatcherQueue().TryEnqueue([this, lifetime]()
-                {
-                    LocationStatusInfoBar().Severity(InfoBarSeverity::Warning);
-                    LocationStatusInfoBar().Title(g_Loc.Get(L"Schedule_LocDeniedTitle", L"Location Access Disabled"));
-                    LocationStatusInfoBar().Message(g_Loc.Get(L"Schedule_LocDeniedMsg", L"Location access is turned off. Please enable Location in Windows Settings > Privacy & security > Location."));
-                    LocationStatusInfoBar().IsOpen(true);
-                    LocationStatusInfoBar().Visibility(Visibility::Visible);
-
-                    DetectLocationButton().IsEnabled(true);
-                    DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
-                });
+                showLocationError(
+                    InfoBarSeverity::Warning,
+                    L"Schedule_LocDeniedTitle", L"Location Access Disabled",
+                    L"Schedule_LocDeniedMsg", L"Location access is turned off. Please enable Location in Windows Settings > Privacy & security > Location.");
                 co_return;
             }
 
@@ -3431,69 +3445,52 @@ namespace winrt::ThemeSwitcherApp::implementation
                 lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ||
                 (std::abs(lat) < 0.0001 && std::abs(lon) < 0.0001))
             {
-                this->DispatcherQueue().TryEnqueue([this, lifetime]()
+                showLocationError(
+                    InfoBarSeverity::Error,
+                    L"Schedule_LocErrorTitle", L"Location Error",
+                    L"Schedule_LocErrorMsg", L"Could not determine your location. Please check your network connection or enter coordinates manually.");
+                co_return;
+            }
+
+            if (dq)
+            {
+                dq.TryEnqueue([this, lifetime, lat, lon]()
                 {
-                    LocationStatusInfoBar().Severity(InfoBarSeverity::Error);
-                    LocationStatusInfoBar().Title(g_Loc.Get(L"Schedule_LocErrorTitle", L"Location Error"));
-                    LocationStatusInfoBar().Message(g_Loc.Get(L"Schedule_LocErrorMsg", L"Could not determine your location. Please check your network connection or enter coordinates manually."));
-                    LocationStatusInfoBar().IsOpen(true);
-                    LocationStatusInfoBar().Visibility(Visibility::Visible);
+                    if (m_isClosing || m_isAppExiting) return;
+                    m_isUpdatingUI = true;
+                    g_Settings.scheduleLatitude = lat;
+                    g_Settings.scheduleLongitude = lon;
+                    LatitudeNumberBox().Value(lat);
+                    LongitudeNumberBox().Value(lon);
+                    LocationPresetComboBox().SelectedIndex(-1);
+                    g_Settings.Save();
+                    m_isUpdatingUI = false;
+
+                    LocationStatusInfoBar().IsOpen(false);
+                    LocationStatusInfoBar().Visibility(Visibility::Collapsed);
+
+                    UpdateDetectedLocationText();
+                    UpdateSunPreview();
+                    ScheduleManager::Refresh(true);
 
                     DetectLocationButton().IsEnabled(true);
                     DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
                 });
-                co_return;
             }
-
-            this->DispatcherQueue().TryEnqueue([this, lifetime, lat, lon]()
-            {
-                m_isUpdatingUI = true;
-                g_Settings.scheduleLatitude = lat;
-                g_Settings.scheduleLongitude = lon;
-                LatitudeNumberBox().Value(lat);
-                LongitudeNumberBox().Value(lon);
-                LocationPresetComboBox().SelectedIndex(-1);
-                g_Settings.Save();
-                m_isUpdatingUI = false;
-
-                LocationStatusInfoBar().IsOpen(false);
-                LocationStatusInfoBar().Visibility(Visibility::Collapsed);
-
-                UpdateDetectedLocationText();
-                UpdateSunPreview();
-                ScheduleManager::Refresh(true);
-
-                DetectLocationButton().IsEnabled(true);
-                DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
-            });
         }
         catch (winrt::hresult_error const&)
         {
-            this->DispatcherQueue().TryEnqueue([this, lifetime]()
-            {
-                LocationStatusInfoBar().Severity(InfoBarSeverity::Error);
-                LocationStatusInfoBar().Title(g_Loc.Get(L"Schedule_LocErrorTitle", L"Location Error"));
-                LocationStatusInfoBar().Message(g_Loc.Get(L"Schedule_LocErrorMsg", L"Could not determine your location. Please check your network connection or enter coordinates manually."));
-                LocationStatusInfoBar().IsOpen(true);
-                LocationStatusInfoBar().Visibility(Visibility::Visible);
-
-                DetectLocationButton().IsEnabled(true);
-                DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
-            });
+            showLocationError(
+                InfoBarSeverity::Error,
+                L"Schedule_LocErrorTitle", L"Location Error",
+                L"Schedule_LocErrorMsg", L"Could not determine your location. Please check your network connection or enter coordinates manually.");
         }
         catch (...)
         {
-            this->DispatcherQueue().TryEnqueue([this, lifetime]()
-            {
-                LocationStatusInfoBar().Severity(InfoBarSeverity::Error);
-                LocationStatusInfoBar().Title(g_Loc.Get(L"Schedule_LocErrorTitle", L"Location Error"));
-                LocationStatusInfoBar().Message(g_Loc.Get(L"Schedule_LocErrorMsg", L"Could not determine your location. Please check your network connection or enter coordinates manually."));
-                LocationStatusInfoBar().IsOpen(true);
-                LocationStatusInfoBar().Visibility(Visibility::Visible);
-
-                DetectLocationButton().IsEnabled(true);
-                DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
-            });
+            showLocationError(
+                InfoBarSeverity::Error,
+                L"Schedule_LocErrorTitle", L"Location Error",
+                L"Schedule_LocErrorMsg", L"Could not determine your location. Please check your network connection or enter coordinates manually.");
         }
     }
 
@@ -3744,17 +3741,43 @@ namespace winrt::ThemeSwitcherApp::implementation
                 if (pKey)
                 {
                     UINT vkCode = pKey->vkCode;
-                    UINT modBit = 0;
-                    if (vkCode == VK_CONTROL || vkCode == VK_LCONTROL || vkCode == VK_RCONTROL) modBit = MOD_CONTROL;
-                    else if (vkCode == VK_MENU || vkCode == VK_LMENU || vkCode == VK_RMENU) modBit = MOD_ALT;
-                    else if (vkCode == VK_SHIFT || vkCode == VK_LSHIFT || vkCode == VK_RSHIFT) modBit = MOD_SHIFT;
-                    else if (vkCode == VK_LWIN || vkCode == VK_RWIN) modBit = MOD_WIN;
+                    UINT sideBit = 0;
+                    if (vkCode == VK_LCONTROL) sideBit = 1u << 0;
+                    else if (vkCode == VK_RCONTROL) sideBit = 1u << 1;
+                    else if (vkCode == VK_CONTROL) sideBit = (1u << 0) | (1u << 1);
+                    else if (vkCode == VK_LMENU) sideBit = 1u << 2;
+                    else if (vkCode == VK_RMENU) sideBit = 1u << 3;
+                    else if (vkCode == VK_MENU) sideBit = (1u << 2) | (1u << 3);
+                    else if (vkCode == VK_LSHIFT) sideBit = 1u << 4;
+                    else if (vkCode == VK_RSHIFT) sideBit = 1u << 5;
+                    else if (vkCode == VK_SHIFT) sideBit = (1u << 4) | (1u << 5);
+                    else if (vkCode == VK_LWIN) sideBit = 1u << 6;
+                    else if (vkCode == VK_RWIN) sideBit = 1u << 7;
 
-                    if (modBit != 0)
+                    if (sideBit != 0)
                     {
-                        if (isDown) s_captureMods |= modBit;
-                        else s_captureMods &= ~modBit;
-                        s_currentCaptureInstance->UpdateCaptureHint(s_captureMods);
+                        if (isDown) s_captureModMask |= sideBit;
+                        else s_captureModMask &= ~sideBit;
+
+                        UINT newMods = 0;
+                        if (s_captureModMask & ((1u << 0) | (1u << 1))) newMods |= MOD_CONTROL;
+                        if (s_captureModMask & ((1u << 2) | (1u << 3))) newMods |= MOD_ALT;
+                        if (s_captureModMask & ((1u << 4) | (1u << 5))) newMods |= MOD_SHIFT;
+                        if (s_captureModMask & ((1u << 6) | (1u << 7))) newMods |= MOD_WIN;
+                        s_captureMods = newMods;
+
+                        auto* instance = s_currentCaptureInstance;
+                        if (auto dq = instance->DispatcherQueue())
+                        {
+                            auto weak = instance->get_weak();
+                            dq.TryEnqueue([weak, newMods]()
+                            {
+                                if (auto strong = weak.get())
+                                {
+                                    strong->UpdateCaptureHint(newMods);
+                                }
+                            });
+                        }
                         return 1;
                     }
 
@@ -3803,6 +3826,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         m_captureTarget = target;
         s_currentCaptureInstance = this;
         s_captureMods = 0;
+        s_captureModMask = 0;
 
         UpdateCaptureHint(0);
 
@@ -3818,6 +3842,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
         s_currentCaptureInstance = nullptr;
         s_captureMods = 0;
+        s_captureModMask = 0;
         m_isCapturing = false;
 
         if (updateUi)

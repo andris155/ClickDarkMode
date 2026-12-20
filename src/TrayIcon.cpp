@@ -182,7 +182,7 @@ HICON LoadIconResource(const std::wstring& path, int iconNumber, int cx, int cy)
         std::wstring ext = fullPath.substr(dotPos);
         std::transform(ext.begin(), ext.end(), ext.begin(), ::towlower);
         if (ext == L".ico") {
-            HICON hIco = (HICON)LoadImageW(NULL, fullPath.c_str(), IMAGE_ICON, cx, cy, LR_LOADFROMFILE | LR_DEFAULTSIZE);
+            HICON hIco = (HICON)LoadImageW(NULL, fullPath.c_str(), IMAGE_ICON, cx, cy, LR_LOADFROMFILE);
             if (hIco) return hIco;
         }
     }
@@ -746,11 +746,17 @@ void ShowContextMenu() {
         bool isDark = ThemeHelper::IsTrayMenuInDarkMode(g_Settings.trayMenuTheme);
         auto theme = isDark ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark : winrt::Microsoft::UI::Xaml::ElementTheme::Light;
         s_trayMenuRoot.RequestedTheme(theme);
-        for (auto item : s_trayMenuFlyout.Items()) {
-            if (auto fe = item.try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>()) {
-                fe.RequestedTheme(theme);
+        auto applyThemeRecursive = [&](auto&& self, winrt::Windows::Foundation::Collections::IVector<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase> const& items) -> void {
+            for (auto item : items) {
+                if (auto fe = item.try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>()) {
+                    fe.RequestedTheme(theme);
+                }
+                if (auto sub = item.try_as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSubItem>()) {
+                    self(self, sub.Items());
+                }
             }
-        }
+        };
+        applyThemeRecursive(applyThemeRecursive, s_trayMenuFlyout.Items());
 
         if (g_Settings.transparencyEnabled) {
             s_trayMenuFlyout.MenuFlyoutPresenterStyle(nullptr);

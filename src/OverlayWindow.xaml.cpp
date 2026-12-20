@@ -707,8 +707,8 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         // Immediately pre-arm the hidden overlay with the NEXT expected theme,
         // so its swapchain cache is already primed before the next toggle!
-        int nextExpected = m_displayedState ^ 1;
-        PreArm(nextExpected, m_displayedTarget);
+        int nextExpected = ThemeManager::GetNextToggleState();
+        PreArm(nextExpected, g_Settings.target);
     }
 
     void OverlayWindow::HideWindow()

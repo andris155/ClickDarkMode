@@ -3,6 +3,7 @@
 #include "SettingsWindow.g.h"
 #include "SettingsWindow.xaml.g.h"
 #include "UpdateManager.h"
+#include <atomic>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 
@@ -81,7 +82,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool m_isCapturing{ false };
         int m_captureTarget{ 0 }; // 0 = Toggle, 1 = Force Dark, 2 = Force Light
         bool m_isUpdatingUI{ false };
-        bool m_isAppExiting{ false };
+        std::atomic<bool> m_isAppExiting{ false };
         bool m_isClosing{ false };
         bool m_trayTabLoaded{ false };
         bool m_scheduleTabLoaded{ false };
