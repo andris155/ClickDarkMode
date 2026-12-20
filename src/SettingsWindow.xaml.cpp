@@ -1984,10 +1984,9 @@ namespace winrt::ThemeSwitcherApp::implementation
                 else
                 {
                     SearchResultsEmptyText().Visibility(Visibility::Collapsed);
-                    auto resources = Application::Current().Resources();
-                    auto cardBg = resources.Lookup(winrt::box_value(L"CardBackgroundFillColorDefaultBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
-                    auto cardStroke = resources.Lookup(winrt::box_value(L"CardStrokeColorDefaultBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
-                    auto secondaryBrush = resources.Lookup(winrt::box_value(L"TextFillColorSecondaryBrush")).try_as<winrt::Microsoft::UI::Xaml::Media::Brush>();
+                    auto cardBg = TryGetThemeBrush(L"CardBackgroundFillColorDefaultBrush");
+                    auto cardStroke = TryGetThemeBrush(L"CardStrokeColorDefaultBrush");
+                    auto secondaryBrush = TryGetThemeBrush(L"TextFillColorSecondaryBrush");
 
                     for (const auto& entry : matches)
                     {
@@ -3241,6 +3240,8 @@ namespace winrt::ThemeSwitcherApp::implementation
     void SettingsWindow::PopulateLocationPresets()
     {
         if (!LocationPresetComboBox()) return;
+        bool prev = m_isUpdatingUI;
+        m_isUpdatingUI = true;
         LocationPresetComboBox().Items().Clear();
         for (const auto& city : s_cityPresets)
         {
@@ -3258,6 +3259,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
         }
         LocationPresetComboBox().SelectedIndex(matchIdx);
+        m_isUpdatingUI = prev;
     }
 
     void SettingsWindow::ApplySettingsReload()

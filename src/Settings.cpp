@@ -437,12 +437,8 @@ void AppSettings::Save() {
         }
     }
 
-    static int s_lastAppliedStartup = -1;
-    int desiredStartup = startWithWindows ? 1 : 0;
-    if (desiredStartup != s_lastAppliedStartup && Config::IsInstalledInProgramFiles()) {
-        if (Config::SetStartWithWindows(startWithWindows)) {
-            s_lastAppliedStartup = desiredStartup;
-        }
+    if (Config::IsInstalledInProgramFiles()) {
+        Config::SetStartWithWindows(startWithWindows);
     }
 }
 
