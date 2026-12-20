@@ -203,11 +203,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
             }
             if (hExisting)
             {
-                if (wcscmp(targetEvent, EVENT_NAME_EXIT) == 0)
-                {
-                    PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_EXIT, 0), 0);
-                }
-                else if (wcscmp(targetEvent, EVENT_NAME_DARK) == 0)
+                if (wcscmp(targetEvent, EVENT_NAME_DARK) == 0)
                 {
                     PostMessageW(hExisting, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), lParam);
                 }

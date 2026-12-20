@@ -28,7 +28,6 @@
 // Tray context menu items
 #define IDM_TRAY_TOGGLE                 1001
 #define IDM_TRAY_SETTINGS               1002
-#define IDM_TRAY_ABOUT                  1003
 #define IDM_TRAY_EXIT                   1004
 #define IDM_TRAY_DARK                   1005
 #define IDM_TRAY_LIGHT                  1006
@@ -47,8 +46,3 @@
 
 // Custom Windows Messages
 #define WM_APP_TRAYMSG                  (WM_APP + 1)
-#define WM_APP_THEME_CHANGED            (WM_APP + 2)
-
-// Timer IDs
-#define IDT_OVERLAY_HIDE                3001
-#define IDT_OVERLAY_UNCLOAK             3002

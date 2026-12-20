@@ -43,8 +43,6 @@ static bool s_powerInitialized = false;
 static bool s_switchedToDarkByPower = false;
 static bool s_hasAcDcOverride = false;
 static bool s_acDcOverride = false;
-static bool s_hasEnergySaverOverride = false;
-static bool s_energySaverOverride = false;
 static winrt::event_token s_energySaverToken{};
 static winrt::event_token s_powerSupplyToken{};
 static PVOID s_epmHandle = nullptr;
@@ -85,9 +83,6 @@ static bool IsEnergySaverEnabled() {
     if (epm == EffectivePowerModeEnergySaverHighSavings ||
         (noBatteryDesktop && epm == EffectivePowerModeEnergySaverStandard)) {
         return true;
-    }
-    if (s_hasEnergySaverOverride) {
-        return s_energySaverOverride;
     }
     if (hasSps && sps.SystemStatusFlag != 0) {
         return true;
@@ -139,11 +134,9 @@ void Init(HWND hWnd) {
             [dq](auto&&, auto&&) {
                 if (dq) {
                     dq.TryEnqueue([]() {
-                        s_hasEnergySaverOverride = false;
                         CheckPowerRules(false);
                     });
                 } else if (s_hWnd) {
-                    s_hasEnergySaverOverride = false;
                     PostMessageW(s_hWnd, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
                 }
             });
@@ -406,7 +399,6 @@ void CheckPowerRules(bool triggeredByToggleChange) {
 
 void OnPowerResume() {
     s_hasAcDcOverride = false;
-    s_hasEnergySaverOverride = false;
     CheckPowerRules(false);
     Refresh(false);
 }
@@ -417,12 +409,6 @@ void ClearPowerDarkOverride() {
     if (desired != -1) {
         s_manualOverrideDesiredState = desired;
     }
-}
-
-void OnPowerSavingBroadcast(bool enabled) {
-    s_hasEnergySaverOverride = true;
-    s_energySaverOverride = enabled;
-    CheckPowerRules(false);
 }
 
 void OnAcDcBroadcast(bool onBattery) {

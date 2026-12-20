@@ -176,7 +176,6 @@ static void ScheduleResumeDebounce(int delayMs = 750)
         if (!dq)
         {
             ScheduleManager::OnPowerResume();
-            ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0, false);
             return;
         }
@@ -186,7 +185,6 @@ static void ScheduleResumeDebounce(int delayMs = 750)
         {
             if (!g_hMainWnd) return;
             ScheduleManager::OnPowerResume();
-            ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0, false);
         });
     }
@@ -211,7 +209,6 @@ static void ScheduleDeferredThemeSync(int delayMs = 250)
                 s_deferredThemeSyncTimer.Start();
                 return;
             }
-            ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0, false);
         });
     }
@@ -284,15 +281,12 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 ScheduleDeferredThemeSync();
                 return 0; // Coalesce echo while applying our own theme change
             }
-            ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(lParam);
             return 0;
         }
 
         case WM_DWMCOLORIZATIONCOLORCHANGED:
         {
-            // ThemeManager does not broadcast WM_DWMCOLORIZATIONCOLORCHANGED; always refresh accent colors
-            ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0, false);
             return 0;
         }
@@ -305,7 +299,6 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 ScheduleDeferredThemeSync();
                 return 0; // Coalesce echo while applying our own theme change
             }
-            ThemeHelper::GetAccentColors(true);
             ThemeManager::OnSettingChange(0, uMsg == WM_THEMECHANGED); // Explicit fallback sync: lParam is numeric, not a string
             return 0;
         }
@@ -638,7 +631,6 @@ namespace winrt::ThemeSwitcherApp::implementation
                             dq.TryEnqueue([]()
                             {
                                 if (!g_hMainWnd || ThemeManager::IsBusy()) return;
-                                ThemeHelper::GetAccentColors(true);
                                 ThemeManager::OnSettingChange(0);
                             });
                         }

@@ -2,25 +2,13 @@
 
 #include <windows.h>
 #include <shellscalingapi.h>
-#include <cmath>
 #include <winrt/Microsoft.UI.Interop.h>
 #include <winrt/Microsoft.UI.Windowing.h>
-#include <winrt/Microsoft.UI.Xaml.h>
 
 #pragma comment(lib, "shcore.lib")
 
 class DpiHelper {
 public:
-    static UINT GetDpiForXamlRoot(winrt::Microsoft::UI::Xaml::XamlRoot const& xamlRoot) {
-        if (xamlRoot) {
-            double scale = xamlRoot.RasterizationScale();
-            if (scale > 0.0) {
-                return static_cast<UINT>(std::lround(scale * 96.0));
-            }
-        }
-        return 0;
-    }
-
     static UINT GetDpiForDisplayArea(winrt::Microsoft::UI::Windowing::DisplayArea const& displayArea) {
         if (displayArea) {
             HMONITOR hMon = winrt::Microsoft::UI::GetMonitorFromDisplayId(displayArea.DisplayId());
@@ -41,9 +29,5 @@ public:
 
     static int Scale(int value, UINT dpi) {
         return MulDiv(value, dpi, 96);
-    }
-
-    static float ScaleF(float value, UINT dpi) {
-        return value * (float)dpi / 96.0f;
     }
 };

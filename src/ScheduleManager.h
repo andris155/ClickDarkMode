@@ -12,7 +12,6 @@ void Refresh(bool clearManualOverride = false);
 void CheckPowerRules(bool triggeredByToggleChange = false);
 void ClearPowerDarkOverride();
 void OnPowerResume();
-void OnPowerSavingBroadcast(bool enabled);
 void OnAcDcBroadcast(bool onBattery);
 
 struct TodaySunInfo {

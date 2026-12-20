@@ -3873,18 +3873,6 @@ namespace winrt::ThemeSwitcherApp::implementation
     }
 }
 
-void InitSettingsWindow(bool show)
-{
-    if (!s_settingsWindow)
-    {
-        s_settingsWindow = winrt::make<winrt::ThemeSwitcherApp::implementation::SettingsWindow>();
-    }
-    if (show)
-    {
-        ShowSettingsWindow();
-    }
-}
-
 void ShowSettingsWindow()
 {
     if (s_settingsWindow)
