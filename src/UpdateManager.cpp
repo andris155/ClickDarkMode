@@ -47,6 +47,17 @@ namespace UpdateManager
             }
             WinHttpHandle(const WinHttpHandle&) = delete;
             WinHttpHandle& operator=(const WinHttpHandle&) = delete;
+            WinHttpHandle(WinHttpHandle&& other) noexcept : handle(other.handle) { other.handle = nullptr; }
+            WinHttpHandle& operator=(WinHttpHandle&& other) noexcept
+            {
+                if (this != &other)
+                {
+                    if (handle) WinHttpCloseHandle(handle);
+                    handle = other.handle;
+                    other.handle = nullptr;
+                }
+                return *this;
+            }
             operator HINTERNET() const { return handle; }
             explicit operator bool() const { return handle != nullptr; }
         };
@@ -748,9 +759,10 @@ namespace UpdateManager
             return result;
         }
 
+        std::wstring currentUrl = release.downloadUrl;
         std::wstring host, path;
         INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT;
-        if (!CrackHttpsUrl(release.downloadUrl, host, path, port))
+        if (!CrackHttpsUrl(currentUrl, host, path, port))
         {
             result.errorMessage = L"Blocked untrusted download URL.";
             return result;
@@ -778,40 +790,84 @@ namespace UpdateManager
         }
         WinHttpSetTimeouts(hSession, 15000, 15000, 30000, 60000);
 
-        WinHttpHandle hConnect(WinHttpConnect(hSession, host.c_str(), port, 0));
-        if (!hConnect)
-        {
-            result.errorMessage = L"Failed to connect to download server.";
-            return result;
-        }
-
-        WinHttpHandle hRequest(WinHttpOpenRequest(
-            hConnect,
-            L"GET",
-            path.c_str(),
-            nullptr,
-            WINHTTP_NO_REFERER,
-            WINHTTP_DEFAULT_ACCEPT_TYPES,
-            WINHTTP_FLAG_SECURE));
-        if (!hRequest)
-        {
-            result.errorMessage = L"Failed to create download request.";
-            return result;
-        }
-
-        DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
-        WinHttpSetOption(hRequest, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
-
-        if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-            !WinHttpReceiveResponse(hRequest, nullptr))
-        {
-            result.errorMessage = L"Failed to start download.";
-            return result;
-        }
-
+        constexpr int kMaxRedirects = 5;
+        WinHttpHandle hConnect;
+        WinHttpHandle hRequest;
         DWORD statusCode = 0;
-        DWORD statusSize = sizeof(statusCode);
-        WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX);
+
+        for (int redirectCount = 0; redirectCount <= kMaxRedirects; ++redirectCount)
+        {
+            hRequest = WinHttpHandle{};
+            hConnect = WinHttpHandle(WinHttpConnect(hSession, host.c_str(), port, 0));
+            if (!hConnect)
+            {
+                result.errorMessage = L"Failed to connect to download server.";
+                return result;
+            }
+
+            hRequest = WinHttpHandle(WinHttpOpenRequest(
+                hConnect,
+                L"GET",
+                path.c_str(),
+                nullptr,
+                WINHTTP_NO_REFERER,
+                WINHTTP_DEFAULT_ACCEPT_TYPES,
+                WINHTTP_FLAG_SECURE));
+            if (!hRequest)
+            {
+                result.errorMessage = L"Failed to create download request.";
+                return result;
+            }
+
+            DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+            WinHttpSetOption(hRequest, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+
+            if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+                !WinHttpReceiveResponse(hRequest, nullptr))
+            {
+                result.errorMessage = L"Failed to start download.";
+                return result;
+            }
+
+            statusCode = 0;
+            DWORD statusSize = sizeof(statusCode);
+            WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX);
+
+            if (statusCode == 301 || statusCode == 302 || statusCode == 303 || statusCode == 307 || statusCode == 308)
+            {
+                if (redirectCount == kMaxRedirects)
+                {
+                    result.errorMessage = L"Too many download redirects.";
+                    return result;
+                }
+
+                DWORD locSize = 0;
+                WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, nullptr, &locSize, WINHTTP_NO_HEADER_INDEX);
+                if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || locSize == 0)
+                {
+                    result.errorMessage = L"Download redirect was missing a Location header.";
+                    return result;
+                }
+
+                std::wstring location(locSize / sizeof(wchar_t), L'\0');
+                if (!WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, location.data(), &locSize, WINHTTP_NO_HEADER_INDEX))
+                {
+                    result.errorMessage = L"Failed to read download redirect Location header.";
+                    return result;
+                }
+                while (!location.empty() && location.back() == L'\0') location.pop_back();
+
+                if (!CrackHttpsUrl(location, host, path, port))
+                {
+                    result.errorMessage = L"Blocked untrusted download redirect URL.";
+                    return result;
+                }
+                continue;
+            }
+
+            break;
+        }
+
         if (statusCode != 200)
         {
             result.errorMessage = L"Download failed with HTTP " + std::to_wstring(statusCode) + L".";
@@ -932,8 +988,9 @@ namespace UpdateManager
                << L"chcp 65001 >nul\r\n"
                << L"setlocal\r\n"
                << L":wait\r\n"
-               << L"tasklist /FI \"PID eq " << pid << L"\" 2>NUL | find \"" << pid << L"\" >NUL\r\n"
-               << L"if not errorlevel 1 (\r\n"
+               << L"set \"RUNNING=\"\r\n"
+               << L"for /f \"tokens=2 delims=,\" %%P in ('tasklist /FI \"PID eq " << pid << L"\" /NH /FO CSV 2^>NUL') do if \"%%~P\"==\"" << pid << L"\" set \"RUNNING=1\"\r\n"
+               << L"if defined RUNNING (\r\n"
                << L"  ping -n 2 127.0.0.1 >NUL\r\n"
                << L"  goto wait\r\n"
                << L")\r\n"
@@ -1010,8 +1067,9 @@ namespace UpdateManager
                << L"chcp 65001 >nul\r\n"
                << L"setlocal\r\n"
                << L":wait\r\n"
-               << L"tasklist /FI \"PID eq " << pid << L"\" 2>NUL | find \"" << pid << L"\" >NUL\r\n"
-               << L"if not errorlevel 1 (\r\n"
+               << L"set \"RUNNING=\"\r\n"
+               << L"for /f \"tokens=2 delims=,\" %%P in ('tasklist /FI \"PID eq " << pid << L"\" /NH /FO CSV 2^>NUL') do if \"%%~P\"==\"" << pid << L"\" set \"RUNNING=1\"\r\n"
+               << L"if defined RUNNING (\r\n"
                << L"  ping -n 2 127.0.0.1 >NUL\r\n"
                << L"  goto wait\r\n"
                << L")\r\n"

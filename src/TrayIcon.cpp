@@ -358,7 +358,9 @@ static void InitTrayMenu() {
             SetLayeredWindowAttributes(s_hTrayMenuWnd, 0, 0, LWA_ALPHA);
 
             HRGN hRgn = CreateRectRgn(0, 0, 0, 0);
-            SetWindowRgn(s_hTrayMenuWnd, hRgn, TRUE);
+            if (hRgn && SetWindowRgn(s_hTrayMenuWnd, hRgn, TRUE) == 0) {
+                DeleteObject(hRgn);
+            }
 
             SetWindowSubclass(s_hTrayMenuWnd, TrayMenuAnchorSubclassProc, 1, 0);
 
@@ -767,7 +769,6 @@ void ShowContextMenu() {
         }
         int anchorY = openBelow ? (iconY + iconH + 1) : (iconY - 1);
         SetWindowPos(s_hTrayMenuWnd, HWND_TOPMOST, iconCenterX, anchorY, 1, 1, SWP_SHOWWINDOW | SWP_NOACTIVATE);
-        SetWindowRgn(s_hTrayMenuWnd, CreateRectRgn(0, 0, 0, 0), TRUE);
         ShowWindow(s_hTrayMenuWnd, SW_SHOWNOACTIVATE);
         SetForegroundWindow(s_hTrayMenuWnd);
 

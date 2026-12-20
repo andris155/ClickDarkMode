@@ -738,10 +738,11 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void SettingsWindow::UpdatePresetComboBoxSelections()
     {
+        bool prev = m_isUpdatingUI;
         m_isUpdatingUI = true;
         LightPresetComboBox().SelectedIndex(FindPresetIndex(g_Settings.iconFile, g_Settings.iconNumber, kLightPresets));
         DarkPresetComboBox().SelectedIndex(FindPresetIndex(g_Settings.darkIconFile, g_Settings.darkIconNumber, kDarkPresets));
-        m_isUpdatingUI = false;
+        m_isUpdatingUI = prev;
     }
 
     void SettingsWindow::UpdateIconVisibility()
@@ -2324,27 +2325,30 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
             auto op = TrayIcon::PickIconFileAsync(m_hwnd, result);
             auto dq = this->DispatcherQueue();
-            op.Completed([this, isDark, result, dq](auto&& asyncInfo, auto&&)
+            auto weakThis = get_weak();
+            op.Completed([weakThis, isDark, result, dq](auto&& asyncInfo, auto&&)
             {
                 bool ok = false;
                 try { ok = asyncInfo.GetResults(); } catch (...) {}
                 if (dq)
                 {
-                    dq.TryEnqueue([this, isDark, result, ok]()
+                    dq.TryEnqueue([weakThis, isDark, result, ok]()
                     {
+                        auto strong = weakThis.get();
+                        if (!strong || strong->m_isClosing || strong->m_isAppExiting) return;
                         if (ok && result->picked)
                         {
                             std::wstring& tf = isDark ? g_Settings.darkIconFile : g_Settings.iconFile;
                             int& tn = isDark ? g_Settings.darkIconNumber : g_Settings.iconNumber;
                             tf = result->file;
                             tn = result->number;
-                            ScheduleSave();
-                            UpdateIconPreviews();
+                            strong->ScheduleSave();
+                            strong->UpdateIconPreviews();
                             TrayIcon::SyncUI();
                         }
                         else
                         {
-                            UpdatePresetComboBoxSelections();
+                            strong->UpdatePresetComboBoxSelections();
                         }
                     });
                 }
@@ -2901,18 +2905,24 @@ namespace winrt::ThemeSwitcherApp::implementation
         LightIconPathText().Text(g_Loc.Get(L"Icon_LightDesc", L"Choose a preset icon or browse for a custom icon file"));
         BrowseLightIconButton().Content(winrt::box_value(g_Loc.Get(L"Icon_Browse", L"Browse...")));
         LightPresetComboBox().PlaceholderText(g_Loc.Get(L"Icon_SelectPreset", L"Select preset..."));
-        m_isUpdatingUI = true;
-        PopulatePresetComboBox(LightPresetComboBox(), kLightPresets);
-        m_isUpdatingUI = false;
+        {
+            bool prev = m_isUpdatingUI;
+            m_isUpdatingUI = true;
+            PopulatePresetComboBox(LightPresetComboBox(), kLightPresets);
+            m_isUpdatingUI = prev;
+        }
 
         DarkIconSectionTitle().Text(g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"));
         DarkIconTitleText().Text(g_Loc.Get(L"Icon_DarkGroup", L"Dark Mode Icon"));
         DarkIconPathText().Text(g_Loc.Get(L"Icon_DarkDesc", L"Choose a preset icon or browse for a custom icon file in dark mode"));
         BrowseDarkIconButton().Content(winrt::box_value(g_Loc.Get(L"Icon_Browse", L"Browse...")));
         DarkPresetComboBox().PlaceholderText(g_Loc.Get(L"Icon_SelectPreset", L"Select preset..."));
-        m_isUpdatingUI = true;
-        PopulatePresetComboBox(DarkPresetComboBox(), kDarkPresets);
-        m_isUpdatingUI = false;
+        {
+            bool prev = m_isUpdatingUI;
+            m_isUpdatingUI = true;
+            PopulatePresetComboBox(DarkPresetComboBox(), kDarkPresets);
+            m_isUpdatingUI = prev;
+        }
         UpdatePresetComboBoxSelections();
 
         ShortcutsHeaderTitle().Text(g_Loc.Get(L"Hk_HeaderTitle", L"Shortcut Settings"));

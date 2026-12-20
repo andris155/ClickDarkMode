@@ -305,6 +305,43 @@ static bool ParseJsonStrings(const std::wstring& content,
         return true;
     };
 
+    auto skipValue = [&]() -> bool {
+        skipWs();
+        if (i >= len) return false;
+        wchar_t c = content[i];
+        if (c == L'"') {
+            std::wstring dummy;
+            return readString(dummy);
+        }
+        if (c == L'{' || c == L'[') {
+            wchar_t open = c;
+            wchar_t close = (c == L'{') ? L'}' : L']';
+            int depth = 1;
+            i++;
+            bool inStr = false;
+            bool escape = false;
+            while (i < len && depth > 0) {
+                wchar_t ch = content[i++];
+                if (inStr) {
+                    if (escape) escape = false;
+                    else if (ch == L'\\') escape = true;
+                    else if (ch == L'"') inStr = false;
+                } else {
+                    if (ch == L'"') inStr = true;
+                    else if (ch == open) depth++;
+                    else if (ch == close) depth--;
+                }
+            }
+            return depth == 0;
+        }
+        size_t start = i;
+        while (i < len && content[i] != L',' && content[i] != L'}' && content[i] != L']' &&
+               content[i] != L' ' && content[i] != L'\t' && content[i] != L'\r' && content[i] != L'\n') {
+            i++;
+        }
+        return i > start;
+    };
+
     while (i < len) {
         skipWs();
         if (i < len && content[i] == L'}') {
@@ -319,15 +356,20 @@ static bool ParseJsonStrings(const std::wstring& content,
         if (i >= len || content[i] != L':') break;
         i++; // skip ':'
 
-        std::wstring val;
-        if (!readString(val)) break;
+        skipWs();
+        if (i < len && content[i] == L'"') {
+            std::wstring val;
+            if (!readString(val)) break;
 
-        if (key == L"__language_code") {
-            outCode = val;
-        } else if (key == L"__language_name") {
-            outName = val;
+            if (key == L"__language_code") {
+                outCode = val;
+            } else if (key == L"__language_name") {
+                outName = val;
+            } else {
+                targetMap[key] = val;
+            }
         } else {
-            targetMap[key] = val;
+            if (!skipValue()) break;
         }
 
         skipWs();

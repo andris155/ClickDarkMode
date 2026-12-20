@@ -333,7 +333,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         int height = DpiHelper::Scale(kOsdHeightDip, dpi);
         m_lastW = width;
         m_lastH = height;
-        SetWindowPos(m_hwnd, NULL, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(m_hwnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         RootGrid().UpdateLayout();
     }
 

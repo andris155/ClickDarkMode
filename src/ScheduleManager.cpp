@@ -121,8 +121,7 @@ void Init(HWND hWnd) {
                 if (dq) {
                     dq.TryEnqueue([]() {
                         s_hasAcDcOverride = false;
-                        bool onBattery = IsOnBatteryOnly();
-                        OnAcDcBroadcast(onBattery);
+                        CheckPowerRules(false);
                     });
                 } else if (s_hWnd) {
                     s_hasAcDcOverride = false;

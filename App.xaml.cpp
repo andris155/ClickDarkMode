@@ -557,6 +557,10 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         UnhandledException([](auto const&, Microsoft::UI::Xaml::UnhandledExceptionEventArgs const& args)
         {
+            std::wstring msg = L"[ClickDarkMode] Unhandled XAML exception: ";
+            msg += args.Message().c_str();
+            msg += L"\n";
+            OutputDebugStringW(msg.c_str());
             args.Handled(true);
         });
 
