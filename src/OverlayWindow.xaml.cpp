@@ -356,13 +356,14 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     bool OverlayWindow::UpdateContent(int themeState, const std::wstring& target)
     {
-        if (m_contentState == themeState && m_contentTarget == target && m_contentLang == g_Settings.language)
+        std::wstring effLang = g_Loc.GetEffectiveLanguage();
+        if (m_contentState == themeState && m_contentTarget == target && m_contentLang == effLang)
         {
             return false;
         }
         m_contentState = themeState;
         m_contentTarget = target;
-        m_contentLang = g_Settings.language;
+        m_contentLang = effLang;
 
         if (themeState == 0)
         {

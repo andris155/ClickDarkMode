@@ -34,7 +34,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void SetExiting(bool exiting) { m_isAppExiting->store(exiting); }
         bool IsExiting() const { return m_isAppExiting->load(); }
         bool IsClosing() const { return m_isClosing; }
-        void SetClosing(bool closing) { m_isClosing = closing; }
+        void SetClosing(bool closing) { m_isClosing = closing; m_isClosingFlag->store(closing); }
 
     private:
         void InitializeControls();
@@ -86,6 +86,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         int m_captureTarget{ 0 }; // 0 = Toggle, 1 = Force Dark, 2 = Force Light
         bool m_isUpdatingUI{ false };
         std::shared_ptr<std::atomic<bool>> m_isAppExiting{ std::make_shared<std::atomic<bool>>(false) };
+        std::shared_ptr<std::atomic<bool>> m_isClosingFlag{ std::make_shared<std::atomic<bool>>(false) };
         bool m_isClosing{ false };
         bool m_trayTabLoaded{ false };
         bool m_scheduleTabLoaded{ false };

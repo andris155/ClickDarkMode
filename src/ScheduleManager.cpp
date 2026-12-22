@@ -18,9 +18,10 @@ static std::atomic<HWND> s_hWnd{ NULL };
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_tickTimer{ nullptr };
 static bool s_scheduleTimerActive = false;
 static bool s_powerRuleDeferred = false;
+static bool s_powerRestoreDeferred = false;
 
 static void UpdateScheduleTimer() {
-    bool needTimer = (g_Settings.scheduleMode != 0) || s_powerRuleDeferred;
+    bool needTimer = (g_Settings.scheduleMode != 0) || s_powerRuleDeferred || s_powerRestoreDeferred;
     if (needTimer && !s_scheduleTimerActive) {
         if (s_tickTimer) {
             s_tickTimer.Start();
@@ -176,6 +177,7 @@ void Uninit() {
     s_lastEnergySaver = false;
     s_switchedToDarkByPower = false;
     s_powerRuleDeferred = false;
+    s_powerRestoreDeferred = false;
     s_hasAcDcOverride = false;
     s_acDcOverride = false;
 }
@@ -270,7 +272,7 @@ int GetDesiredThemeState() {
 }
 
 void Tick() {
-    if (s_powerRuleDeferred) {
+    if (s_powerRuleDeferred || s_powerRestoreDeferred) {
         CheckPowerRules(false);
     }
 
@@ -281,8 +283,9 @@ void Tick() {
         return;
     }
 
+    int schedDesired = GetScheduleOnlyDesiredState();
     if (s_manualOverrideDesiredState != -1) {
-        if (desired == s_manualOverrideDesiredState) {
+        if (schedDesired == s_manualOverrideDesiredState) {
             s_lastEvaluatedState = desired;
             return;
         }
@@ -335,6 +338,7 @@ void CheckPowerRules(bool triggeredByToggleChange) {
             s_switchedToDarkByPower = true;
         }
         s_powerRuleDeferred = false;
+        s_powerRestoreDeferred = false;
         UpdateScheduleTimer();
         s_lastOnBattery = onBattery;
         s_lastEnergySaver = energySaver;
@@ -347,6 +351,7 @@ void CheckPowerRules(bool triggeredByToggleChange) {
 
         if (!wasSwitchedByPower) {
             s_powerRuleDeferred = false;
+            s_powerRestoreDeferred = false;
             UpdateScheduleTimer();
             s_lastOnBattery = onBattery;
             s_lastEnergySaver = energySaver;
@@ -359,6 +364,7 @@ void CheckPowerRules(bool triggeredByToggleChange) {
             // Schedule is enabled and currently in Dark mode period: stay Dark
             s_switchedToDarkByPower = false;
             s_powerRuleDeferred = false;
+            s_powerRestoreDeferred = false;
             UpdateScheduleTimer();
             s_lastOnBattery = onBattery;
             s_lastEnergySaver = energySaver;
@@ -379,6 +385,7 @@ void CheckPowerRules(bool triggeredByToggleChange) {
             s_switchedToDarkByPower = false;
         }
         s_powerRuleDeferred = false;
+        s_powerRestoreDeferred = false;
         UpdateScheduleTimer();
         s_lastOnBattery = onBattery;
         s_lastEnergySaver = energySaver;
@@ -387,26 +394,32 @@ void CheckPowerRules(bool triggeredByToggleChange) {
             s_lastEvaluatedState = 1;
         }
     } else {
+        bool pendingRestore = (triggeredByToggleChange || s_powerRestoreDeferred) && !anyPowerRuleActive && s_switchedToDarkByPower;
         s_powerRuleDeferred = false;
-        UpdateScheduleTimer();
         s_lastOnBattery = onBattery;
         s_lastEnergySaver = energySaver;
         s_powerInitialized = true;
-        if (triggeredByToggleChange && !anyPowerRuleActive && s_switchedToDarkByPower) {
+        if (pendingRestore) {
             if (g_Settings.scheduleMode != 0) {
+                s_powerRestoreDeferred = false;
                 s_switchedToDarkByPower = false;
                 Refresh();
             } else if (ThemeManager::GetState() != 1) {
                 if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
-                    s_powerRuleDeferred = true;
+                    s_powerRestoreDeferred = true;
                 } else {
+                    s_powerRestoreDeferred = false;
                     s_switchedToDarkByPower = false;
                     ThemeManager::SetState(1, g_Settings.scheduleShowOsd);
                 }
             } else {
+                s_powerRestoreDeferred = false;
                 s_switchedToDarkByPower = false;
             }
+        } else {
+            s_powerRestoreDeferred = false;
         }
+        UpdateScheduleTimer();
     }
 }
 
@@ -418,16 +431,17 @@ void OnPowerResume() {
 
 void ClearPowerDarkOverride() {
     s_switchedToDarkByPower = false;
-    if (s_powerRuleDeferred) {
+    if (s_powerRuleDeferred || s_powerRestoreDeferred) {
         s_powerRuleDeferred = false;
+        s_powerRestoreDeferred = false;
         s_lastOnBattery = IsOnBatteryOnly();
         s_lastEnergySaver = IsEnergySaverEnabled();
         s_powerInitialized = true;
         UpdateScheduleTimer();
     }
-    int desired = GetDesiredThemeState();
-    if (desired != -1) {
-        s_manualOverrideDesiredState = desired;
+    int schedDesired = GetScheduleOnlyDesiredState();
+    if (schedDesired != -1) {
+        s_manualOverrideDesiredState = schedDesired;
     }
 }
 

@@ -448,6 +448,7 @@ static void InitTrayMenu() {
                 }
                 if (g_Settings.target != targetVal) {
                     g_Settings.target = targetVal;
+                    ThemeManager::SyncObservedState();
                     g_Settings.Save();
                     SyncUI();
                     g_OverlayWindow.SyncWithSystem();
@@ -574,7 +575,6 @@ bool Init(HWND hWnd) {
         Shell_NotifyIconW(NIM_SETVERSION, &s_nid);
         s_isInstalled = true;
     }
-    InitTrayMenu();
     return (bRes == TRUE);
 }
 

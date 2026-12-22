@@ -139,6 +139,8 @@
   "Hk_EnableShortcut": "Enable Shortcut",
   "Hk_EnableDesc": "Press a keyboard shortcut combination anytime to toggle theme immediately",
   "Hk_ShowOsd": "Show On-Screen Display (OSD)",
+  "Hk_ShowOsd_Toggle": "Show OSD (Toggle Shortcut)",
+  "Hk_ShowOsd_Force": "Show OSD (Force Dark / Light)",
   "Hk_ShowOsdDesc": "Display a floating notification banner when toggling theme with shortcut",
   "Hk_ForceHotkeysTitle": "Force Dark / Light Shortcuts",
   "Hk_ForceHotkeysDesc": "Enable separate shortcuts to switch directly to Dark or Light mode",

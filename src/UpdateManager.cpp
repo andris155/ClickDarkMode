@@ -1059,6 +1059,24 @@ namespace UpdateManager
         std::filesystem::path tempDir = std::filesystem::path(downloadedPath).parent_path();
         if (tempDir.empty()) tempDir = GetUpdateTempDir();
 
+        auto cleanupUpdateArtifacts = [&](const std::filesystem::path& extraDir = {}, const std::filesystem::path& scriptFile = {})
+        {
+            std::error_code cleanEc;
+            if (!extraDir.empty())
+            {
+                std::filesystem::remove_all(extraDir, cleanEc);
+            }
+            if (!scriptFile.empty())
+            {
+                std::filesystem::remove(scriptFile, cleanEc);
+            }
+            std::filesystem::remove(downloadedPath, cleanEc);
+            if (!tempDir.empty() && std::filesystem::exists(tempDir, cleanEc) && std::filesystem::is_empty(tempDir, cleanEc))
+            {
+                std::filesystem::remove(tempDir, cleanEc);
+            }
+        };
+
         if (release.mode == UpdateMode::InstallerMsi)
         {
             // Launch a tiny detached PowerShell helper that waits for this PID to exit,
@@ -1080,11 +1098,16 @@ namespace UpdateManager
                << L"if ($p -and ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010)) {\r\n"
                << L"  Start-Process -FilePath $exe\r\n"
                << L"}\r\n"
+               << L"$dir = Split-Path -Parent $MyInvocation.MyCommand.Path\r\n"
                << L"Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue\r\n"
-               << L"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n";
+               << L"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n"
+               << L"if ($dir -and (Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {\r\n"
+               << L"  Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue\r\n"
+               << L"}\r\n";
 
             if (!WriteUtf8BomScript(scriptPath, ss.str()))
             {
+                cleanupUpdateArtifacts({}, scriptPath);
                 result.errorMessage = L"Failed to create updater helper script.";
                 return result;
             }
@@ -1098,6 +1121,7 @@ namespace UpdateManager
             sei.nShow = SW_HIDE;
             if (!ShellExecuteExW(&sei))
             {
+                cleanupUpdateArtifacts({}, scriptPath);
                 result.errorMessage = L"Failed to launch installer.";
                 return result;
             }
@@ -1122,7 +1146,7 @@ namespace UpdateManager
             DWORD exitCode = 1;
             if (!RunHiddenProcessAndWait(psCmd, 120000, exitCode) || exitCode != 0)
             {
-                std::filesystem::remove_all(extractDir, ec);
+                cleanupUpdateArtifacts(extractDir);
                 result.errorMessage = L"Failed to extract portable update archive.";
                 return result;
             }
@@ -1130,7 +1154,7 @@ namespace UpdateManager
             std::filesystem::path extractedExe = extractDir / L"ClickDarkMode.exe";
             if (!std::filesystem::exists(extractedExe, ec))
             {
-                std::filesystem::remove_all(extractDir, ec);
+                cleanupUpdateArtifacts(extractDir);
                 result.errorMessage = L"Portable archive did not contain ClickDarkMode.exe.";
                 return result;
             }
@@ -1156,12 +1180,23 @@ namespace UpdateManager
                << L"if ($err -lt 8) {\r\n"
                << L"  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue\r\n"
                << L"  Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue\r\n"
+               << L"} else {\r\n"
+               << L"  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue\r\n"
+               << L"  Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue\r\n"
+               << L"  try {\r\n"
+               << L"    (New-Object -ComObject WScript.Shell).Popup(\"ClickDarkMode could not apply the portable update (robocopy exit code $err). Some files may be in use or write-protected. The previous version will be restarted.\", 0, \"ClickDarkMode Update Failed\", 48) | Out-Null\r\n"
+               << L"  } catch {}\r\n"
                << L"}\r\n"
                << L"Start-Process -FilePath $exe\r\n"
-               << L"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n";
+               << L"$dir = Split-Path -Parent $MyInvocation.MyCommand.Path\r\n"
+               << L"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n"
+               << L"if ($dir -and (Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {\r\n"
+               << L"  Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue\r\n"
+               << L"}\r\n";
 
             if (!WriteUtf8BomScript(scriptPath, ss.str()))
             {
+                cleanupUpdateArtifacts(extractDir, scriptPath);
                 result.errorMessage = L"Failed to create portable update helper script.";
                 return result;
             }
@@ -1175,6 +1210,7 @@ namespace UpdateManager
             sei.nShow = SW_HIDE;
             if (!ShellExecuteExW(&sei))
             {
+                cleanupUpdateArtifacts(extractDir, scriptPath);
                 result.errorMessage = L"Failed to launch portable update helper.";
                 return result;
             }

@@ -1,4 +1,4 @@
-﻿#include "pch.h"
+#include "pch.h"
 #include "SettingsWindow.xaml.h"
 #if __has_include("SettingsWindow.g.cpp")
 #include "SettingsWindow.g.cpp"
@@ -462,20 +462,20 @@ namespace winrt::ThemeSwitcherApp::implementation
                                 g_Settings.settingsWindowWidth = sz.Width;
                                 g_Settings.settingsWindowHeight = sz.Height;
                                 g_Settings.settingsWindowMaximized = false;
-                                m_pendingSave = true;
+                                ScheduleSave();
                             }
                         }
                         else if (state == Microsoft::UI::Windowing::OverlappedPresenterState::Maximized)
                         {
                             g_Settings.settingsWindowMaximized = true;
-                            m_pendingSave = true;
+                            ScheduleSave();
                         }
                     }
                 });
 
                 m_appWindow.Closing([this](auto&&, Microsoft::UI::Windowing::AppWindowClosingEventArgs const&)
                 {
-                    m_isClosing = true;
+                    SetClosing(true);
                     StopCapture();
                     if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
                     if (m_pendingSave || g_Settings.settingsWindowHasPlacement)
@@ -1564,12 +1564,13 @@ namespace winrt::ThemeSwitcherApp::implementation
         auto lastPct = std::make_shared<int>(-1);
 
         auto exiting = m_isAppExiting;
+        auto closing = m_isClosingFlag;
 
-        std::thread([weakThis, dispatcher, releaseCopy, lastPct, exiting]()
+        std::thread([weakThis, dispatcher, releaseCopy, lastPct, exiting, closing]()
         {
-            auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct, exiting](uint64_t downloaded, uint64_t total) -> bool
+            auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct, exiting, closing](uint64_t downloaded, uint64_t total) -> bool
             {
-                if (exiting && exiting->load()) return false;
+                if ((exiting && exiting->load()) || (closing && closing->load())) return false;
                 if (total > 0)
                 {
                     int pct = static_cast<int>((downloaded * 100ULL) / total);
@@ -1621,19 +1622,40 @@ namespace winrt::ThemeSwitcherApp::implementation
                 strong->DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_StatusApplying", L"Preparing update and restarting ClickDarkMode..."));
             });
 
+            if ((exiting && exiting->load()) || (closing && closing->load()))
+            {
+                return;
+            }
+
             auto installRes = UpdateManager::ApplyUpdateSync(releaseCopy, dl.filePath);
-            dispatcher.TryEnqueue([weakThis, installRes = std::move(installRes)]()
+            dispatcher.TryEnqueue([weakThis, exiting, installRes = std::move(installRes)]()
             {
                 auto strong = weakThis.get();
                 if (installRes.success && installRes.shouldExitApp)
                 {
-                    if (strong) strong->m_updateDownloadInProgress = false;
+                    if (strong)
+                    {
+                        strong->m_updateDownloadInProgress = false;
+                    }
                     ExitApp();
                     return;
                 }
-                if (!strong) return;
+                if (!strong || strong->m_isClosing)
+                {
+                    if (!exiting || !exiting->load())
+                    {
+                        TrayIcon::ShowBalloonNotification(
+                            g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"),
+                            installRes.errorMessage);
+                    }
+                    if (strong)
+                    {
+                        strong->m_updateDownloadInProgress = false;
+                    }
+                    return;
+                }
                 strong->m_updateDownloadInProgress = false;
-                if (strong->IsExiting() || strong->m_isClosing) return;
+                if (strong->IsExiting()) return;
                 strong->UpdateDownloadProgressBar().IsIndeterminate(false);
                 strong->UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
                 strong->DownloadInstallUpdateButton().IsEnabled(true);
@@ -1794,8 +1816,8 @@ namespace winrt::ThemeSwitcherApp::implementation
                 { g_Loc.Get(L"Hk_ForceHotkeysTitle", L"Force Dark / Light Shortcuts"), catSc, L"force dark light shortcuts enable engedélyezés gyorsbillentyű", L"Shortcuts", ForceHotkeysToggle() },
                 { g_Loc.Get(L"Hk_DarkCombinationLabel", L"Force Dark Mode Shortcut"), catSc, L"hotkey dark mode shortcut sötét mód gyorsbillentyű", L"Shortcuts", CaptureDarkHotkeyButton() },
                 { g_Loc.Get(L"Hk_LightCombinationLabel", L"Force Light Mode Shortcut"), catSc, L"hotkey light mode shortcut világos mód gyorsbillentyű", L"Shortcuts", CaptureLightHotkeyButton() },
-                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"force shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", ForceHotkeyOsdToggle() },
-                { g_Loc.Get(L"Hk_ShowOsd", L"Show On-Screen Display (OSD)"), catSc, L"shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", HotkeyOsdToggle() },
+                { g_Loc.Get(L"Hk_ShowOsd_Force", L"Show OSD (Force Dark / Light)"), catSc, L"force shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", ForceHotkeyOsdToggle() },
+                { g_Loc.Get(L"Hk_ShowOsd_Toggle", L"Show OSD (Toggle Shortcut)"), catSc, L"shortcut hotkey osd overlay banner floating visual feedback gyorsbillentyű lebegő visszajelzés kijelző", L"Shortcuts", HotkeyOsdToggle() },
                 { g_Loc.Get(L"Hk_ResetShortcutsTitle", L"Reset Shortcuts"), catSc, L"reset shortcuts hotkeys default alaphelyzet visszaállítás", L"Shortcuts", ResetHotkeysButton() },
 
                 // Schedule
@@ -2162,6 +2184,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"Both");
                 g_Settings.target = tag.c_str();
+                ThemeManager::SyncObservedState();
                 ScheduleSave();
                 UpdateThemeStatus();
                 TrayIcon::SyncUI();
@@ -2185,9 +2208,11 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             m_isUpdatingUI = true;
             double val = e.NewValue();
-            if (std::isnan(val)) val = 500;
-            if (val < 0) val = 0;
-            if (val > 3000) val = 3000;
+            if (std::isnan(val) || val < 0 || val > 3000)
+            {
+                val = std::isnan(val) ? 500 : (std::clamp)(val, 0.0, 3000.0);
+                CooldownNumberBox().Value(val);
+            }
             CooldownSlider().Value(val);
             g_Settings.toggleDelayMs = static_cast<int>(val);
             ScheduleSave();
@@ -2204,7 +2229,6 @@ namespace winrt::ThemeSwitcherApp::implementation
                 auto tag = winrt::unbox_value_or<winrt::hstring>(item.Tag(), L"0");
                 try { g_Settings.osdTheme = std::stoi(tag.c_str()); } catch (...) { g_Settings.osdTheme = 0; }
                 ScheduleSave();
-                g_OverlayWindow.ResetGraphicsResources();
                 g_OverlayWindow.SyncWithSystem();
             }
         });
@@ -2225,8 +2249,11 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             m_isUpdatingUI = true;
             double val = e.NewValue();
-            if (std::isnan(val) || val < 500) val = 500;
-            if (val > 5000) val = 5000;
+            if (std::isnan(val) || val < 500 || val > 5000)
+            {
+                val = std::isnan(val) ? 500 : (std::clamp)(val, 500.0, 5000.0);
+                OsdTimeoutNumberBox().Value(val);
+            }
             OsdTimeoutSlider().Value(val);
             g_Settings.osdTimeoutMs = static_cast<int>(val);
             ScheduleSave();
@@ -2614,6 +2641,12 @@ namespace winrt::ThemeSwitcherApp::implementation
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
             }
+            else
+            {
+                m_isUpdatingUI = true;
+                LatitudeNumberBox().Value(g_Settings.scheduleLatitude);
+                m_isUpdatingUI = false;
+            }
         });
 
         LongitudeNumberBox().ValueChanged([this](auto&&, auto&& e)
@@ -2628,6 +2661,12 @@ namespace winrt::ThemeSwitcherApp::implementation
                 UpdateDetectedLocationText();
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
+            }
+            else
+            {
+                m_isUpdatingUI = true;
+                LongitudeNumberBox().Value(g_Settings.scheduleLongitude);
+                m_isUpdatingUI = false;
             }
         });
 
@@ -2702,6 +2741,12 @@ namespace winrt::ThemeSwitcherApp::implementation
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
             }
+            else
+            {
+                m_isUpdatingUI = true;
+                SunriseOffsetNumberBox().Value(g_Settings.scheduleSunriseOffset);
+                m_isUpdatingUI = false;
+            }
         });
 
         // Sunset Offset NumberBox
@@ -2715,6 +2760,12 @@ namespace winrt::ThemeSwitcherApp::implementation
                 ScheduleSave();
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
+            }
+            else
+            {
+                m_isUpdatingUI = true;
+                SunsetOffsetNumberBox().Value(g_Settings.scheduleSunsetOffset);
+                m_isUpdatingUI = false;
             }
         });
 

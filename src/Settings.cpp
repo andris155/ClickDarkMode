@@ -261,11 +261,11 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState,
 
     // StartWithWindows
     bool regStartup = Config::IsStartWithWindowsEnabled();
-    int iniStartup = (int)GetPrivateProfileIntW(L"Settings", L"StartWithWindows", -1, ini.c_str());
-    if (iniStartup != -1) {
-        s.startWithWindows = (iniStartup == 1);
-    } else {
+    if (Config::IsInstalledInProgramFiles()) {
         s.startWithWindows = regStartup;
+    } else {
+        int iniStartup = (int)GetPrivateProfileIntW(L"Settings", L"StartWithWindows", -1, ini.c_str());
+        s.startWithWindows = (iniStartup != -1) ? (iniStartup == 1) : regStartup;
     }
 
     // TrayIconMode

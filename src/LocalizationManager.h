@@ -13,6 +13,7 @@ public:
     void SetLanguage(const std::wstring& langCode);
 
     std::wstring Get(const std::wstring& key, const std::wstring& fallback = L"") const;
+    std::wstring GetEffectiveLanguage() const;
     std::wstring GetWindowsDisplayLanguage() const;
 
     static std::wstring FormatString(std::wstring tmpl, const std::wstring& arg) {

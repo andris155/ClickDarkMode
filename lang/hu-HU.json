@@ -139,6 +139,8 @@
   "Hk_EnableShortcut": "Gyorsbillentyű engedélyezése",
   "Hk_EnableDesc": "Bármikor megnyomható billentyűkombináció a téma azonnali váltásához",
   "Hk_ShowOsd": "Képernyőn megjelenő értesítés (OSD)",
+  "Hk_ShowOsd_Toggle": "OSD megjelenítése (váltó gyorsbillentyű)",
+  "Hk_ShowOsd_Force": "OSD megjelenítése (közvetlen Sötét / Világos)",
   "Hk_ShowOsdDesc": "Lebegő értesítés megjelenítése gyorsbillentyűs váltáskor",
   "Hk_ForceHotkeysTitle": "Közvetlen Sötét / Világos gyorsbillentyűk",
   "Hk_ForceHotkeysDesc": "Külön gyorsbillentyűk engedélyezése a közvetlen Sötét vagy Világos módra váltáshoz",

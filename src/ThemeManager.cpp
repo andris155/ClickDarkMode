@@ -86,11 +86,13 @@ void SetState(int targetState, bool showOsd) {
     }
 
     if (switchesSystem) {
+        bool clearedColorPrevalence = false;
         if (targetState == 1) {
             // Avoid invalid (SystemUsesLightTheme=1, ColorPrevalence=1) state on Windows 11
             // that can cause taskbar/Start color mismatches when switching Dark -> Light.
             if (ReadRegKey(L"ColorPrevalence", 0) == 1) {
                 if (WriteRegKey(L"ColorPrevalence", 0)) {
+                    clearedColorPrevalence = true;
                     g_Settings.restoreColorPrevalenceOnDark = true;
                     g_Settings.Save();
                 }
@@ -98,6 +100,11 @@ void SetState(int targetState, bool showOsd) {
         }
         if (!WriteRegKey(L"SystemUsesLightTheme", (DWORD)targetState)) {
             writeOk = false;
+            if (clearedColorPrevalence) {
+                WriteRegKey(L"ColorPrevalence", 1);
+                g_Settings.restoreColorPrevalenceOnDark = false;
+                g_Settings.Save();
+            }
         } else if (targetState == 0) {
             // Restore the user's taskbar/Start accent color preference when returning to Dark mode.
             if (g_Settings.restoreColorPrevalenceOnDark) {
