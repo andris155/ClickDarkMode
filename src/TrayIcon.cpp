@@ -453,6 +453,7 @@ static void InitTrayMenu() {
                     SyncUI();
                     g_OverlayWindow.SyncWithSystem();
                     OnSettingsThemeChanged();
+                    ScheduleManager::Refresh(false);
                 }
             });
             return item;

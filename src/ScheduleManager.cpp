@@ -356,6 +356,9 @@ void CheckPowerRules(bool triggeredByToggleChange) {
             s_lastOnBattery = onBattery;
             s_lastEnergySaver = energySaver;
             s_powerInitialized = true;
+            if (g_Settings.scheduleMode != 0) {
+                Refresh(false);
+            }
             return;
         }
 

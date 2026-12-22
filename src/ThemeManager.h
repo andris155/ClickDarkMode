@@ -13,6 +13,7 @@ namespace ThemeManager {
     void SetState(int targetState, bool showOsd = false);
     bool HasCliSwitch(const wchar_t* cmdLine, const wchar_t* switchName);
     bool HasNoOsdSwitch(const wchar_t* cmdLine);
+    bool IsThemeSettingChange(LPARAM lParam);
     void OnSettingChange(LPARAM lParam, bool allowOverrideClear = true);
     void SyncObservedState();
     std::wstring GetTooltipText();

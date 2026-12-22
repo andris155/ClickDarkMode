@@ -15,6 +15,7 @@ static const wchar_t* REG_PERSONALIZE = L"Software\\Microsoft\\Windows\\CurrentV
 static std::atomic<int> s_activeBroadcasts{ 0 };
 static std::atomic<uint64_t> s_broadcastGeneration{ 0 };
 static std::atomic<ULONGLONG> s_lastToggleTick{ 0 };
+static std::atomic<ULONGLONG> s_lastSelfChangeTick{ 0 };
 static std::atomic<ULONGLONG> s_lastBroadcastEndTick{ 0 };
 static std::atomic<int> s_lastObservedState{ -2 };
 
@@ -67,7 +68,7 @@ int GetNextToggleState() {
 }
 
 void SetState(int targetState, bool showOsd) {
-    s_lastToggleTick = GetTickCount64();
+    s_lastSelfChangeTick = GetTickCount64();
     uint64_t gen = ++s_broadcastGeneration;
 
     if (showOsd) {
@@ -254,6 +255,7 @@ void Toggle(bool fromHotkey, bool forceNoOsd) {
     if (s_lastToggleTick > 0 && (now - s_lastToggleTick) < (ULONGLONG)g_Settings.toggleDelayMs) {
         return;
     }
+    s_lastToggleTick = now;
 
     ScheduleManager::ClearPowerDarkOverride();
     int nextState = GetNextToggleState();
@@ -320,27 +322,29 @@ static void SyncColorPrevalenceOnExternalDark() {
     }
 }
 
-void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
-    bool shouldSync = false;
+bool IsThemeSettingChange(LPARAM lParam) {
     if (lParam == 0) {
-        shouldSync = true;
-    } else {
-        __try {
-            const wchar_t* pStr = (const wchar_t*)lParam;
-            if (wcscmp(pStr, L"ImmersiveColorSet") == 0 || wcscmp(pStr, L"WindowsThemeElement") == 0) {
-                shouldSync = true;
-            }
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            shouldSync = true;
-        }
+        return true;
     }
-    if (shouldSync) {
+    __try {
+        const wchar_t* pStr = (const wchar_t*)lParam;
+        if (wcscmp(pStr, L"ImmersiveColorSet") == 0 || wcscmp(pStr, L"WindowsThemeElement") == 0) {
+            return true;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return true;
+    }
+    return false;
+}
+
+void OnSettingChange(LPARAM lParam, bool allowOverrideClear) {
+    if (IsThemeSettingChange(lParam)) {
         ULONGLONG now = GetTickCount64();
         int newState = GetState();
         int prevState = s_lastObservedState.exchange(newState);
-        ULONGLONG lastToggle = s_lastToggleTick.load();
+        ULONGLONG lastSelfChange = s_lastSelfChangeTick.load();
         ULONGLONG lastBroadcastEnd = s_lastBroadcastEndTick.load();
-        ULONGLONG lastSelfTick = (lastToggle > lastBroadcastEnd) ? lastToggle : lastBroadcastEnd;
+        ULONGLONG lastSelfTick = (lastSelfChange > lastBroadcastEnd) ? lastSelfChange : lastBroadcastEnd;
         bool isExternal = !IsBusy() && (lastSelfTick == 0 || (now >= lastSelfTick && (now - lastSelfTick > 2000)));
         if (allowOverrideClear && prevState != -2 && prevState != newState && isExternal) {
             ScheduleManager::ClearPowerDarkOverride();

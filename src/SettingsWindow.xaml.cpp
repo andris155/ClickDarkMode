@@ -2189,6 +2189,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 UpdateThemeStatus();
                 TrayIcon::SyncUI();
                 g_OverlayWindow.SyncWithSystem();
+                ScheduleManager::Refresh(false);
             }
         });
 
@@ -3782,7 +3783,18 @@ namespace winrt::ThemeSwitcherApp::implementation
                 return 1;
             }
         }
-        else if (uMsg == WM_SETTINGCHANGE || uMsg == WM_THEMECHANGED || uMsg == WM_SYSCOLORCHANGE || uMsg == WM_DWMCOLORIZATIONCOLORCHANGED)
+        else if (uMsg == WM_SETTINGCHANGE)
+        {
+            if (ThemeManager::IsThemeSettingChange(lParam))
+            {
+                if (!ThemeManager::IsBusy())
+                {
+                    pThis->ApplyTheme();
+                }
+                return 0; // Prevent WinUI 3 from resetting controls to Application.RequestedTheme
+            }
+        }
+        else if (uMsg == WM_THEMECHANGED || uMsg == WM_SYSCOLORCHANGE || uMsg == WM_DWMCOLORIZATIONCOLORCHANGED)
         {
             // If theme change was initiated by our own program, suppress our own broadcast echo
             if (ThemeManager::IsBusy())
@@ -3893,7 +3905,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                                 }
                             });
                         }
-                        return 1;
+                        return isUp ? CallNextHookEx(s_hKeyboardHook, nCode, wParam, lParam) : 1;
                     }
 
                     if (isDown)
@@ -3972,9 +3984,18 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         if (!m_isCapturing) return;
 
-        if (vkCode == VK_ESCAPE)
+        if (vkCode == VK_ESCAPE && mods == 0)
         {
             StopCapture();
+            return;
+        }
+
+        // Require at least one modifier key (or F1-F24) so users cannot
+        // accidentally bind unmodified keys like Space, Enter, or letters globally.
+        bool isFunctionKey = (vkCode >= VK_F1 && vkCode <= VK_F24);
+        if (mods == 0 && !isFunctionKey)
+        {
+            UpdateCaptureHint(0);
             return;
         }
 
