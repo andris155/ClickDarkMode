@@ -1560,6 +1560,23 @@ namespace winrt::ThemeSwitcherApp::implementation
         });
     }
 
+    void SettingsWindow::OnUpdateDownloadFailed(const std::wstring& errorMessage)
+    {
+        m_updateDownloadInProgress = false;
+        if (IsExiting() || m_isClosing) return;
+        UpdateDownloadProgressBar().IsIndeterminate(false);
+        UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
+        DownloadInstallUpdateButton().IsEnabled(true);
+        CheckUpdatesButton().IsEnabled(true);
+        SkipUpdateButton().IsEnabled(true);
+        DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_BtnDownloadInstall", L"Download & Install"));
+        UpdateStatusInfoBar().Severity(InfoBarSeverity::Error);
+        UpdateStatusInfoBar().Title(g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"));
+        UpdateStatusInfoBar().Message(errorMessage);
+        UpdateStatusInfoBar().Margin({ 0, 0, 0, 4 });
+        UpdateStatusInfoBar().IsOpen(true);
+    }
+
     void SettingsWindow::StartUpdateDownloadAndInstall()
     {
         if (!m_hasAvailableUpdate || m_updateDownloadInProgress || m_availableUpdate.downloadUrl.empty()) return;
@@ -1629,22 +1646,22 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             if (!dl.success)
             {
+                downloadGuard.active = false;
+                UpdateManager::EndUpdateDownload();
                 dispatcher.TryEnqueue([weakThis, err = dl.errorMessage]()
                 {
-                    auto strong = weakThis.get();
-                    if (!strong) return;
-                    strong->m_updateDownloadInProgress = false;
-                    if (strong->IsExiting() || strong->m_isClosing) return;
-                    strong->UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
-                    strong->DownloadInstallUpdateButton().IsEnabled(true);
-                    strong->CheckUpdatesButton().IsEnabled(true);
-                    strong->SkipUpdateButton().IsEnabled(true);
-                    strong->DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_BtnDownloadInstall", L"Download & Install"));
-                    strong->UpdateStatusInfoBar().Severity(InfoBarSeverity::Error);
-                    strong->UpdateStatusInfoBar().Title(g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"));
-                    strong->UpdateStatusInfoBar().Message(err);
-                    strong->UpdateStatusInfoBar().Margin({ 0, 0, 0, 4 });
-                    strong->UpdateStatusInfoBar().IsOpen(true);
+                    if (auto strong = weakThis.get())
+                    {
+                        strong->m_updateDownloadInProgress = false;
+                    }
+                    if (s_settingsWindow)
+                    {
+                        auto active = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
+                        if (active && !active->IsExiting() && !active->m_isClosing)
+                        {
+                            active->OnUpdateDownloadFailed(err);
+                        }
+                    }
                 });
                 return;
             }
@@ -1680,43 +1697,30 @@ namespace winrt::ThemeSwitcherApp::implementation
             UpdateManager::EndUpdateDownload();
             dispatcher.TryEnqueue([weakThis, exiting, installRes = std::move(installRes)]()
             {
-                auto strong = weakThis.get();
+                if (auto strong = weakThis.get())
+                {
+                    strong->m_updateDownloadInProgress = false;
+                }
                 if (installRes.success && installRes.shouldExitApp)
                 {
-                    if (strong)
-                    {
-                        strong->m_updateDownloadInProgress = false;
-                    }
                     ExitApp();
                     return;
                 }
-                if (!strong || strong->m_isClosing)
+                if (s_settingsWindow)
                 {
-                    if (!exiting || !exiting->load())
+                    auto active = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
+                    if (active && !active->IsExiting() && !active->m_isClosing)
                     {
-                        TrayIcon::ShowBalloonNotification(
-                            g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"),
-                            installRes.errorMessage);
+                        active->OnUpdateDownloadFailed(installRes.errorMessage);
+                        return;
                     }
-                    if (strong)
-                    {
-                        strong->m_updateDownloadInProgress = false;
-                    }
-                    return;
                 }
-                strong->m_updateDownloadInProgress = false;
-                if (strong->IsExiting()) return;
-                strong->UpdateDownloadProgressBar().IsIndeterminate(false);
-                strong->UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
-                strong->DownloadInstallUpdateButton().IsEnabled(true);
-                strong->CheckUpdatesButton().IsEnabled(true);
-                strong->SkipUpdateButton().IsEnabled(true);
-                strong->DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_BtnDownloadInstall", L"Download & Install"));
-                strong->UpdateStatusInfoBar().Severity(InfoBarSeverity::Error);
-                strong->UpdateStatusInfoBar().Title(g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"));
-                strong->UpdateStatusInfoBar().Message(installRes.errorMessage);
-                strong->UpdateStatusInfoBar().Margin({ 0, 0, 0, 4 });
-                strong->UpdateStatusInfoBar().IsOpen(true);
+                if (!exiting || !exiting->load())
+                {
+                    TrayIcon::ShowBalloonNotification(
+                        g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"),
+                        installRes.errorMessage);
+                }
             });
         }).detach();
     }

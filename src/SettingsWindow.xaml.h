@@ -67,6 +67,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void StartUpdateCheck(bool userInitiated);
         void ShowUpdateAvailableUI(const UpdateManager::ReleaseInfo& release);
         void StartUpdateDownloadAndInstall();
+        void OnUpdateDownloadFailed(const std::wstring& errorMessage);
 
         void SyncTargetSelection();
 
