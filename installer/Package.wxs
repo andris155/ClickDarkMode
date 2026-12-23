@@ -52,6 +52,7 @@
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="AppIcon" />
         <RegistryValue Root="HKLM" Key="Software\andris155\ClickDarkMode" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\andris155\ClickDarkMode" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" />
         <RemoveRegistryKey Root="HKLM" Key="Software\andris155\ClickDarkMode" Action="removeOnUninstall" />
       </Component>
     </StandardDirectory>

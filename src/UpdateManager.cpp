@@ -156,17 +156,19 @@ namespace UpdateManager
 
         bool CrackHttpsUrl(const std::wstring& url, std::wstring& outHost, std::wstring& outPath, INTERNET_PORT& outPort)
         {
+            if (url.empty()) return false;
             URL_COMPONENTS uc{};
             uc.dwStructSize = sizeof(uc);
-            wchar_t hostBuf[256] = {};
-            wchar_t pathBuf[2048] = {};
-            wchar_t extraBuf[1024] = {};
-            uc.lpszHostName = hostBuf;
-            uc.dwHostNameLength = static_cast<DWORD>(std::size(hostBuf));
-            uc.lpszUrlPath = pathBuf;
-            uc.dwUrlPathLength = static_cast<DWORD>(std::size(pathBuf));
-            uc.lpszExtraInfo = extraBuf;
-            uc.dwExtraInfoLength = static_cast<DWORD>(std::size(extraBuf));
+            const size_t bufLen = url.size() + 1;
+            std::vector<wchar_t> hostBuf(bufLen, L'\0');
+            std::vector<wchar_t> pathBuf(bufLen, L'\0');
+            std::vector<wchar_t> extraBuf(bufLen, L'\0');
+            uc.lpszHostName = hostBuf.data();
+            uc.dwHostNameLength = static_cast<DWORD>(bufLen);
+            uc.lpszUrlPath = pathBuf.data();
+            uc.dwUrlPathLength = static_cast<DWORD>(bufLen);
+            uc.lpszExtraInfo = extraBuf.data();
+            uc.dwExtraInfoLength = static_cast<DWORD>(bufLen);
 
             if (!WinHttpCrackUrl(url.c_str(), static_cast<DWORD>(url.size()), 0, &uc))
             {

@@ -86,6 +86,38 @@ bool IsInstalledInProgramFiles() {
     if (checkEnvFolder(L"ProgramFiles(x86)")) return true;
     if (checkEnvFolder(L"ProgramW6432")) return true;
 
+    // Also recognize custom MSI install directories recorded by the installer.
+    auto checkInstalledRegDir = [&](REGSAM viewFlag) -> bool {
+        HKEY hKey = NULL;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\andris155\\ClickDarkMode", 0, KEY_READ | viewFlag, &hKey) != ERROR_SUCCESS) {
+            return false;
+        }
+        DWORD type = 0;
+        DWORD size = 0;
+        LONG res = RegQueryValueExW(hKey, L"InstallDir", NULL, &type, NULL, &size);
+        if (res != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ) || size < sizeof(wchar_t)) {
+            RegCloseKey(hKey);
+            return false;
+        }
+        std::wstring installDir(size / sizeof(wchar_t), L'\0');
+        res = RegQueryValueExW(hKey, L"InstallDir", NULL, &type, reinterpret_cast<LPBYTE>(installDir.data()), &size);
+        RegCloseKey(hKey);
+        if (res != ERROR_SUCCESS) {
+            return false;
+        }
+        while (!installDir.empty() && installDir.back() == L'\0') installDir.pop_back();
+        if (installDir.empty()) return false;
+        if (installDir.back() != L'\\' && installDir.back() != L'/') installDir += L'\\';
+
+        std::wstring exeDir(exePath, len);
+        size_t slash = exeDir.find_last_of(L"\\/");
+        if (slash == std::wstring::npos) return false;
+        exeDir.resize(slash + 1);
+        return (_wcsicmp(exeDir.c_str(), installDir.c_str()) == 0);
+    };
+    if (checkInstalledRegDir(KEY_WOW64_64KEY)) return true;
+    if (checkInstalledRegDir(0)) return true;
+
     return false;
 }
 

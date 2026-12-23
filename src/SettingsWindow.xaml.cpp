@@ -3852,6 +3852,41 @@ namespace winrt::ThemeSwitcherApp::implementation
                     ShowUpdateAvailableUI(m_availableUpdate);
                 }
             }
+
+            if (m_isShowingSearchResults && SearchResultsListPanel())
+            {
+                auto cardBg = TryGetThemeBrush(L"CardBackgroundFillColorDefaultBrush");
+                auto cardStroke = TryGetThemeBrush(L"CardStrokeColorDefaultBrush");
+                auto secondaryBrush = TryGetThemeBrush(L"TextFillColorSecondaryBrush");
+                for (auto const& child : SearchResultsListPanel().Children())
+                {
+                    if (auto card = child.try_as<Button>())
+                    {
+                        if (cardBg) card.Background(cardBg);
+                        if (cardStroke) card.BorderBrush(cardStroke);
+                        if (auto grid = card.Content().try_as<Grid>())
+                        {
+                            for (auto const& gridChild : grid.Children())
+                            {
+                                if (auto textStack = gridChild.try_as<StackPanel>())
+                                {
+                                    if (textStack.Children().Size() > 1)
+                                    {
+                                        if (auto catText = textStack.Children().GetAt(1).try_as<TextBlock>())
+                                        {
+                                            if (secondaryBrush) catText.Foreground(secondaryBrush);
+                                        }
+                                    }
+                                }
+                                else if (auto chevron = gridChild.try_as<FontIcon>())
+                                {
+                                    if (secondaryBrush) chevron.Foreground(secondaryBrush);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         UpdateThemeStatus();

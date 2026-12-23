@@ -485,6 +485,9 @@ static void InitTrayMenu() {
         iconSettings.Glyph(L"\xE713");
         s_settingsItem.Icon(iconSettings);
         s_settingsItem.Click([](auto&&, auto&&) {
+            if (s_trayMenuFlyout) {
+                s_trayMenuFlyout.Hide();
+            }
             ShowSettingsWindow();
         });
         s_trayMenuFlyout.Items().Append(s_settingsItem);

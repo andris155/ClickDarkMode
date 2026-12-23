@@ -379,7 +379,7 @@ void CheckPowerRules(bool triggeredByToggleChange) {
 
         if (ThemeManager::GetState() != 1) {
             if (g_Settings.scheduleDeferFullscreen && ThemeHelper::IsFullscreenOrPresentationActive()) {
-                s_powerRuleDeferred = true;
+                s_powerRestoreDeferred = true;
                 UpdateScheduleTimer();
                 return;
             }
