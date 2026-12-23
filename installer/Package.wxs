@@ -23,14 +23,19 @@
 
     <StandardDirectory Id="SystemFolder" />
 
-    <!-- Clean up startup registry entry on uninstall -->
+    <!-- Clean up startup registry entry silently on uninstall -->
+    <CustomAction Id="SetCleanupStartupRunCmd"
+                  Property="WixQuietExecCmdLine"
+                  Value="&quot;[SystemFolder]reg.exe&quot; delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v ClickDarkMode /f"
+                  Execute="immediate" />
     <CustomAction Id="CleanupStartupRun"
-                  Directory="SystemFolder"
-                  ExeCommand="reg.exe delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v ClickDarkMode /f"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
                   Execute="immediate"
                   Return="ignore" />
 
     <InstallExecuteSequence>
+      <Custom Action="SetCleanupStartupRunCmd" Before="CleanupStartupRun" Condition="(NOT UPGRADINGPRODUCTCODE) AND (REMOVE=&quot;ALL&quot;)" />
       <Custom Action="CleanupStartupRun" Before="InstallFinalize" Condition="(NOT UPGRADINGPRODUCTCODE) AND (REMOVE=&quot;ALL&quot;)" />
     </InstallExecuteSequence>
 

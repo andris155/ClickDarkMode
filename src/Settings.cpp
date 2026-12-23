@@ -300,7 +300,7 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState,
     s.osdForceHotkeyEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnForceHotkey", 1, ini.c_str()) == 1);
     s.osdIconClickEnabled = (GetPrivateProfileIntW(L"Settings", L"ShowOsdOnTrayClick", 1, ini.c_str()) == 1);
     s.osdTimeoutMs = (int)GetPrivateProfileIntW(L"Settings", L"OsdTimeoutMs", 2000, ini.c_str());
-    if (s.osdTimeoutMs < 200) s.osdTimeoutMs = 2000;
+    if (s.osdTimeoutMs < 500 || s.osdTimeoutMs > 5000) s.osdTimeoutMs = 2000;
     s.osdTheme = (int)GetPrivateProfileIntW(L"Settings", L"OsdTheme", 0, ini.c_str());
     if (s.osdTheme < 0 || s.osdTheme > 2) s.osdTheme = 0;
     s.osdSuppressOnDnd = (GetPrivateProfileIntW(L"Settings", L"SuppressOsdOnDoNotDisturb", 0, ini.c_str()) == 1);

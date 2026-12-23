@@ -158,6 +158,9 @@ static std::wstring ExtractLowerFileName(const std::wstring& path) {
 }
 
 bool IsBundledIcon(const std::wstring& path) {
+    if (path.find_first_of(L"\\/") != std::wstring::npos) {
+        return false;
+    }
     std::wstring fname = ExtractLowerFileName(path);
     for (const auto& entry : kBundledIcons) {
         if (fname == entry.name) return true;
@@ -167,12 +170,15 @@ bool IsBundledIcon(const std::wstring& path) {
 
 HICON LoadIconResource(const std::wstring& path, int iconNumber, int cx, int cy) {
     HINSTANCE hInst = GetModuleHandleW(NULL);
-    std::wstring fname = ExtractLowerFileName(path);
+    bool isBareName = (path.find_first_of(L"\\/") == std::wstring::npos);
 
-    for (const auto& entry : kBundledIcons) {
-        if (fname == entry.name || (path == L"<bundle>" && iconNumber == entry.resId)) {
-            HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(entry.resId), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
-            if (h) return h;
+    if (isBareName) {
+        std::wstring fname = ExtractLowerFileName(path);
+        for (const auto& entry : kBundledIcons) {
+            if (fname == entry.name || (path == L"<bundle>" && iconNumber == entry.resId)) {
+                HICON h = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(entry.resId), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
+                if (h) return h;
+            }
         }
     }
 

@@ -494,7 +494,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         PositionWindow();
 
         int timeout = g_Settings.osdTimeoutMs;
-        if (timeout < 200) timeout = 1500;
+        if (timeout < 500 || timeout > 5000) timeout = 2000;
 
         ULONGLONG now = GetTickCount64();
         m_hideAfterTick = now + timeout;
@@ -831,17 +831,55 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 UINT primaryDpi = DpiHelper::GetDpiForDisplayArea(winrt::Microsoft::UI::Windowing::DisplayArea::Primary());
                 if (primaryDpi != 0) dpi = primaryDpi;
+                if (dpi == 0) dpi = 96;
+                int width = DpiHelper::Scale(kOsdWidthDip, dpi);
+                int height = DpiHelper::Scale(kOsdHeightDip, dpi);
+                pThis->m_lastW = width;
+                pThis->m_lastH = height;
+                pThis->m_lastX = -999999;
+                pThis->m_lastY = -999999;
+                pThis->m_slideOffset = DpiHelper::Scale(64, dpi);
+                SetWindowPos(hWnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                pThis->RootGrid().UpdateLayout();
             }
-            if (dpi == 0) dpi = 96;
-            int width = DpiHelper::Scale(kOsdWidthDip, dpi);
-            int height = DpiHelper::Scale(kOsdHeightDip, dpi);
-            pThis->m_lastW = width;
-            pThis->m_lastH = height;
-            pThis->m_lastX = -999999;
-            pThis->m_lastY = -999999;
-            pThis->m_slideOffset = DpiHelper::Scale(64, dpi);
-            SetWindowPos(hWnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-            pThis->RootGrid().UpdateLayout();
+            else
+            {
+                MONITORINFO mi = { sizeof(mi) };
+                HMONITOR hMon = NULL;
+                UINT monDpi = 0;
+                GetPrimaryDisplayBoundsAndDpi(mi, hMon, monDpi);
+                if (monDpi != 0) dpi = monDpi;
+                if (dpi == 0) dpi = pThis->GetCurrentDpi(hMon);
+                int width = DpiHelper::Scale(kOsdWidthDip, dpi);
+                int height = DpiHelper::Scale(kOsdHeightDip, dpi);
+                int marginBottom = DpiHelper::Scale(16, dpi);
+                int workW = mi.rcWork.right - mi.rcWork.left;
+                int targetX = mi.rcWork.left + (workW - width) / 2;
+                int targetY = mi.rcWork.bottom - height - marginBottom;
+
+                pThis->m_lastW = width;
+                pThis->m_lastH = height;
+                pThis->m_lastX = targetX;
+                pThis->m_lastY = targetY;
+                pThis->m_slideOffset = height + marginBottom;
+
+                if (pThis->m_animState == AnimState::Showing)
+                {
+                    pThis->m_animEndY = targetY;
+                    SetWindowPos(hWnd, NULL, targetX, pThis->m_currentY, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                else if (pThis->m_animState == AnimState::Hiding)
+                {
+                    pThis->m_animEndY = targetY + pThis->m_slideOffset;
+                    SetWindowPos(hWnd, NULL, targetX, pThis->m_currentY, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                else
+                {
+                    pThis->m_currentY = targetY;
+                    SetWindowPos(hWnd, NULL, targetX, targetY, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                pThis->RootGrid().UpdateLayout();
+            }
             return 0;
         }
 

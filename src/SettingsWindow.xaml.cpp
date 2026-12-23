@@ -1722,6 +1722,11 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (!selectedItem) return;
             auto tag = winrt::unbox_value_or<winrt::hstring>(selectedItem.Tag(), L"");
 
+            if (m_isCapturing)
+            {
+                StopCapture();
+            }
+
             auto children = SubmenuContainer().Children();
             children.Clear();
             m_isShowingSearchResults = false;
@@ -2108,6 +2113,11 @@ namespace winrt::ThemeSwitcherApp::implementation
                     }
                 }
 
+                if (m_isCapturing)
+                {
+                    StopCapture();
+                }
+
                 auto children = SubmenuContainer().Children();
                 children.Clear();
                 m_searchResultsPanel.Visibility(Visibility::Visible);
@@ -2211,7 +2221,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             double val = e.NewValue();
             if (std::isnan(val) || val < 0 || val > 3000)
             {
-                val = std::isnan(val) ? 500 : (std::clamp)(val, 0.0, 3000.0);
+                val = std::isnan(val) ? static_cast<double>((std::clamp)(g_Settings.toggleDelayMs, 0, 3000)) : (std::clamp)(val, 0.0, 3000.0);
                 CooldownNumberBox().Value(val);
             }
             CooldownSlider().Value(val);
@@ -2252,7 +2262,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             double val = e.NewValue();
             if (std::isnan(val) || val < 500 || val > 5000)
             {
-                val = std::isnan(val) ? 500 : (std::clamp)(val, 500.0, 5000.0);
+                val = std::isnan(val) ? static_cast<double>((std::clamp)(g_Settings.osdTimeoutMs, 500, 5000)) : (std::clamp)(val, 500.0, 5000.0);
                 OsdTimeoutNumberBox().Value(val);
             }
             OsdTimeoutSlider().Value(val);
@@ -3122,6 +3132,24 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
         OpenReleasePageButtonText().Text(g_Loc.Get(L"Update_BtnOpenRelease", L"View on GitHub"));
         SkipUpdateButtonText().Text(g_Loc.Get(L"Update_BtnSkip", L"Skip version"));
+        if (m_hasAvailableUpdate)
+        {
+            std::wstring titleTmpl = g_Loc.Get(L"Update_StatusAvailableTitle", L"Update available: v%s");
+            UpdateAvailableTitleText().Text(LocalizationManager::FormatString(titleTmpl, m_availableUpdate.version));
+
+            std::wstring modeLabel = (m_availableUpdate.mode == UpdateManager::UpdateMode::PortableZip)
+                ? g_Loc.Get(L"Update_ModePortable", L"Portable ZIP")
+                : g_Loc.Get(L"Update_ModeInstaller", L"MSI Installer");
+            if (m_availableUpdate.downloadUrl.empty())
+            {
+                UpdateAvailableDescText().Text(g_Loc.Get(L"Update_StatusNoAsset", L"No matching package was found for this platform. You can download it from GitHub."));
+            }
+            else
+            {
+                std::wstring descTmpl = g_Loc.Get(L"Update_StatusAvailableDesc", L"A newer version is ready to download from GitHub Releases (%s).");
+                UpdateAvailableDescText().Text(LocalizationManager::FormatString(descTmpl, modeLabel));
+            }
+        }
 
         UpdateThemeStatus();
     }
@@ -3926,7 +3954,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                         }
                         return CallNextHookEx(s_hKeyboardHook, nCode, wParam, lParam);
                     }
-                    return 1;
+                    return CallNextHookEx(s_hKeyboardHook, nCode, wParam, lParam);
                 }
             }
         }
