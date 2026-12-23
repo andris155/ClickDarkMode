@@ -40,6 +40,7 @@
 #include <robuffer.h>
 #include <dwmapi.h>
 #include <commctrl.h>
+#include <filesystem>
 
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "dwmapi.lib")
@@ -49,6 +50,7 @@ using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
 
 static HHOOK s_hKeyboardHook = NULL;
+static std::atomic<uint64_t> s_locationDetectGen{ 0 };
 static winrt::ThemeSwitcherApp::implementation::SettingsWindow* s_currentCaptureInstance = nullptr;
 static UINT s_captureMods = 0;
 static UINT s_captureModMask = 0; // Individual L/R modifier bits for accurate release tracking
@@ -809,7 +811,14 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (HotkeyConflictInfoBar())
         {
-            if (HotkeyManager::HasConflict())
+            if (HotkeyManager::HasSelfConflict())
+            {
+                HotkeyConflictInfoBar().Title(g_Loc.Get(L"Hk_ConflictTitle", L"Shortcut conflict"));
+                HotkeyConflictInfoBar().Message(g_Loc.Get(L"Hk_SelfConflictMsg", L"Two shortcuts are set to the same key combination. Please assign a unique combination to each shortcut."));
+                HotkeyConflictInfoBar().Visibility(Visibility::Visible);
+                HotkeyConflictInfoBar().IsOpen(true);
+            }
+            else if (HotkeyManager::HasConflict())
             {
                 HotkeyConflictInfoBar().Title(g_Loc.Get(L"Hk_ConflictTitle", L"Shortcut conflict"));
                 HotkeyConflictInfoBar().Message(g_Loc.Get(L"Hk_ConflictMsg", L"This shortcut is already in use by another application. Please choose a different key combination."));
@@ -1439,17 +1448,31 @@ namespace winrt::ThemeSwitcherApp::implementation
             UpdateReleaseNotesContainer().Visibility(Visibility::Collapsed);
         }
 
-        UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
-        UpdateDownloadProgressBar().Value(0);
-        DownloadInstallUpdateButton().IsEnabled(true);
-        SkipUpdateButton().IsEnabled(true);
-        DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_BtnDownloadInstall", L"Download & Install"));
+        if (UpdateManager::IsUpdateDownloadInProgress())
+        {
+            m_updateDownloadInProgress = true;
+            UpdateDownloadProgressBar().Visibility(Visibility::Visible);
+            UpdateDownloadProgressBar().IsIndeterminate(true);
+            DownloadInstallUpdateButton().IsEnabled(false);
+            CheckUpdatesButton().IsEnabled(false);
+            SkipUpdateButton().IsEnabled(false);
+            DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_StatusApplying", L"Preparing update and restarting ClickDarkMode..."));
+        }
+        else
+        {
+            UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
+            UpdateDownloadProgressBar().IsIndeterminate(false);
+            UpdateDownloadProgressBar().Value(0);
+            DownloadInstallUpdateButton().IsEnabled(true);
+            SkipUpdateButton().IsEnabled(true);
+            DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_BtnDownloadInstall", L"Download & Install"));
+        }
         UpdateAvailableCard().Visibility(Visibility::Visible);
     }
 
     void SettingsWindow::StartUpdateCheck(bool userInitiated)
     {
-        if (m_updateCheckInProgress || m_updateDownloadInProgress) return;
+        if (m_updateCheckInProgress || m_updateDownloadInProgress || UpdateManager::IsUpdateDownloadInProgress()) return;
         m_updateCheckInProgress = true;
 
         CheckUpdatesButton().IsEnabled(false);
@@ -1540,6 +1563,11 @@ namespace winrt::ThemeSwitcherApp::implementation
     void SettingsWindow::StartUpdateDownloadAndInstall()
     {
         if (!m_hasAvailableUpdate || m_updateDownloadInProgress || m_availableUpdate.downloadUrl.empty()) return;
+        if (!UpdateManager::TryBeginUpdateDownload())
+        {
+            ShowUpdateAvailableUI(m_availableUpdate);
+            return;
+        }
         m_updateDownloadInProgress = true;
 
         DownloadInstallUpdateButton().IsEnabled(false);
@@ -1553,6 +1581,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         auto dispatcher = DispatcherQueue();
         if (!dispatcher)
         {
+            UpdateManager::EndUpdateDownload();
             m_updateDownloadInProgress = false;
             UpdateDownloadProgressBar().Visibility(Visibility::Collapsed);
             DownloadInstallUpdateButton().IsEnabled(true);
@@ -1564,13 +1593,19 @@ namespace winrt::ThemeSwitcherApp::implementation
         auto lastPct = std::make_shared<int>(-1);
 
         auto exiting = m_isAppExiting;
-        auto closing = m_isClosingFlag;
 
-        std::thread([weakThis, dispatcher, releaseCopy, lastPct, exiting, closing]()
+        std::thread([weakThis, dispatcher, releaseCopy, lastPct, exiting]()
         {
-            auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct, exiting, closing](uint64_t downloaded, uint64_t total) -> bool
+            struct DownloadGuard {
+                bool active = true;
+                ~DownloadGuard() {
+                    if (active) UpdateManager::EndUpdateDownload();
+                }
+            } downloadGuard;
+
+            auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct, exiting](uint64_t downloaded, uint64_t total) -> bool
             {
-                if ((exiting && exiting->load()) || (closing && closing->load())) return false;
+                if (exiting && exiting->load()) return false;
                 if (total > 0)
                 {
                     int pct = static_cast<int>((downloaded * 100ULL) / total);
@@ -1622,12 +1657,27 @@ namespace winrt::ThemeSwitcherApp::implementation
                 strong->DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_StatusApplying", L"Preparing update and restarting ClickDarkMode..."));
             });
 
-            if ((exiting && exiting->load()) || (closing && closing->load()))
+            if (exiting && exiting->load())
             {
+                if (!dl.filePath.empty())
+                {
+                    std::error_code cleanEc;
+                    std::filesystem::path downloaded(dl.filePath);
+                    std::filesystem::remove(downloaded, cleanEc);
+                    auto parentDir = downloaded.parent_path();
+                    if (!parentDir.empty() &&
+                        std::filesystem::exists(parentDir, cleanEc) &&
+                        std::filesystem::is_empty(parentDir, cleanEc))
+                    {
+                        std::filesystem::remove(parentDir, cleanEc);
+                    }
+                }
                 return;
             }
 
             auto installRes = UpdateManager::ApplyUpdateSync(releaseCopy, dl.filePath);
+            downloadGuard.active = false;
+            UpdateManager::EndUpdateDownload();
             dispatcher.TryEnqueue([weakThis, exiting, installRes = std::move(installRes)]()
             {
                 auto strong = weakThis.get();
@@ -1762,6 +1812,18 @@ namespace winrt::ThemeSwitcherApp::implementation
                 m_aboutPanel.Visibility(Visibility::Visible);
                 children.Append(m_aboutPanel);
             }
+        });
+
+        NavView().ItemInvoked([this](NavigationView const&, NavigationViewItemInvokedEventArgs const& args)
+        {
+            if (!m_isShowingSearchResults) return;
+            auto invokedItem = args.InvokedItemContainer().try_as<NavigationViewItem>();
+            if (!invokedItem) return;
+            auto tag = winrt::unbox_value_or<winrt::hstring>(invokedItem.Tag(), L"");
+            if (tag.empty()) return;
+
+            m_lastNavTag = tag.c_str();
+            ExitSearchResults();
         });
 
         // Settings Search AutoSuggestBox
@@ -2645,6 +2707,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             double val = e.NewValue();
             if (!std::isnan(val) && val >= -90.0 && val <= 90.0)
             {
+                ++s_locationDetectGen;
                 g_Settings.scheduleLatitude = val;
                 ScheduleSave();
                 LocationPresetComboBox().SelectedIndex(-1);
@@ -2666,6 +2729,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             double val = e.NewValue();
             if (!std::isnan(val) && val >= -180.0 && val <= 180.0)
             {
+                ++s_locationDetectGen;
                 g_Settings.scheduleLongitude = val;
                 ScheduleSave();
                 LocationPresetComboBox().SelectedIndex(-1);
@@ -2698,6 +2762,9 @@ namespace winrt::ThemeSwitcherApp::implementation
                 }
                 else
                 {
+                    ++s_locationDetectGen;
+                    DetectLocationButton().IsEnabled(true);
+                    DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
                     UpdateSunPreview();
                     ScheduleManager::Refresh(true);
                 }
@@ -2723,6 +2790,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             int idx = LocationPresetComboBox().SelectedIndex();
             if (idx >= 0 && idx < static_cast<int>(s_cityPresets.size()))
             {
+                ++s_locationDetectGen;
                 m_isUpdatingUI = true;
                 g_Settings.scheduleLatitude = s_cityPresets[idx].lat;
                 g_Settings.scheduleLongitude = s_cityPresets[idx].lon;
@@ -2747,7 +2815,14 @@ namespace winrt::ThemeSwitcherApp::implementation
             double val = e.NewValue();
             if (!std::isnan(val) && val >= -180.0 && val <= 180.0)
             {
-                g_Settings.scheduleSunriseOffset = static_cast<int>(val);
+                int intVal = static_cast<int>(std::round(val));
+                g_Settings.scheduleSunriseOffset = intVal;
+                if (val != static_cast<double>(intVal))
+                {
+                    m_isUpdatingUI = true;
+                    SunriseOffsetNumberBox().Value(static_cast<double>(intVal));
+                    m_isUpdatingUI = false;
+                }
                 ScheduleSave();
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
@@ -2767,7 +2842,14 @@ namespace winrt::ThemeSwitcherApp::implementation
             double val = e.NewValue();
             if (!std::isnan(val) && val >= -180.0 && val <= 180.0)
             {
-                g_Settings.scheduleSunsetOffset = static_cast<int>(val);
+                int intVal = static_cast<int>(std::round(val));
+                g_Settings.scheduleSunsetOffset = intVal;
+                if (val != static_cast<double>(intVal))
+                {
+                    m_isUpdatingUI = true;
+                    SunsetOffsetNumberBox().Value(static_cast<double>(intVal));
+                    m_isUpdatingUI = false;
+                }
                 ScheduleSave();
                 UpdateSunPreview();
                 ScheduleManager::Refresh(true);
@@ -2819,7 +2901,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         SkipUpdateButton().Click([this](auto&&, auto&&)
         {
-            if (m_updateDownloadInProgress) return;
+            if (m_updateDownloadInProgress || UpdateManager::IsUpdateDownloadInProgress()) return;
             if (!m_availableUpdate.version.empty())
             {
                 g_Settings.skippedUpdateVersion = m_availableUpdate.version;
@@ -3528,16 +3610,18 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         auto lifetime = get_strong();
         auto dq = this->DispatcherQueue();
+        uint64_t detectGen = ++s_locationDetectGen;
 
         DetectLocationButton().IsEnabled(false);
         DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_LocDetecting", L"Detecting..."));
 
-        auto showLocationError = [this, lifetime, dq](InfoBarSeverity severity, const wchar_t* titleKey, const wchar_t* titleDef, const wchar_t* msgKey, const wchar_t* msgDef)
+        auto showLocationError = [this, lifetime, dq, detectGen](InfoBarSeverity severity, const wchar_t* titleKey, const wchar_t* titleDef, const wchar_t* msgKey, const wchar_t* msgDef)
         {
             if (!dq) return;
-            dq.TryEnqueue([this, lifetime, severity, titleKey, titleDef, msgKey, msgDef]()
+            dq.TryEnqueue([this, lifetime, detectGen, severity, titleKey, titleDef, msgKey, msgDef]()
             {
                 if (m_isClosing || IsExiting()) return;
+                if (detectGen != s_locationDetectGen.load()) return;
                 LocationStatusInfoBar().Severity(severity);
                 LocationStatusInfoBar().Title(g_Loc.Get(titleKey, titleDef));
                 LocationStatusInfoBar().Message(g_Loc.Get(msgKey, msgDef));
@@ -3552,6 +3636,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         try
         {
             auto access = co_await winrt::Windows::Devices::Geolocation::Geolocator::RequestAccessAsync();
+            if (detectGen != s_locationDetectGen.load()) co_return;
             if (access != winrt::Windows::Devices::Geolocation::GeolocationAccessStatus::Allowed)
             {
                 showLocationError(
@@ -3567,6 +3652,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             winrt::Windows::Foundation::TimeSpan maxAge{ std::chrono::minutes(15) };
             winrt::Windows::Foundation::TimeSpan timeout{ std::chrono::seconds(10) };
             auto pos = co_await geolocator.GetGeopositionAsync(maxAge, timeout);
+            if (detectGen != s_locationDetectGen.load()) co_return;
 
             double lat = pos.Coordinate().Point().Position().Latitude;
             double lon = pos.Coordinate().Point().Position().Longitude;
@@ -3584,9 +3670,10 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             if (dq)
             {
-                dq.TryEnqueue([this, lifetime, lat, lon]()
+                dq.TryEnqueue([this, lifetime, detectGen, lat, lon]()
                 {
                     if (m_isClosing || IsExiting()) return;
+                    if (detectGen != s_locationDetectGen.load() || g_Settings.scheduleSunSource != 0) return;
                     m_isUpdatingUI = true;
                     g_Settings.scheduleLatitude = lat;
                     g_Settings.scheduleLongitude = lon;
@@ -3703,57 +3790,67 @@ namespace winrt::ThemeSwitcherApp::implementation
     void SettingsWindow::ApplyTheme()
     {
         bool isDark = ThemeHelper::IsAppInDarkMode(g_Settings.appTheme);
-        auto theme = isDark ? ElementTheme::Dark : ElementTheme::Light;
-        RootGrid().RequestedTheme(theme);
+        int curTheme = isDark ? 1 : 0;
+        int curTrans = g_Settings.transparencyEnabled ? 1 : 0;
+        bool appearanceChanged = (m_lastAppliedTheme != curTheme || m_lastAppliedTransparency != curTrans);
+        m_lastAppliedTheme = curTheme;
+        m_lastAppliedTransparency = curTrans;
 
-        if (g_Settings.transparencyEnabled)
+        if (appearanceChanged)
         {
-            RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(winrt::Microsoft::UI::Colors::Transparent()));
-            NavView().Resources().Remove(winrt::box_value(L"NavigationViewDefaultPaneBackground"));
-        }
-        else
-        {
-            winrt::Windows::UI::Color solidBg = isDark
-                ? winrt::Microsoft::UI::ColorHelper::FromArgb(255, 32, 32, 32)
-                : winrt::Microsoft::UI::ColorHelper::FromArgb(255, 243, 243, 243);
-            RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(solidBg));
+            auto theme = isDark ? ElementTheme::Dark : ElementTheme::Light;
+            RootGrid().RequestedTheme(theme);
 
-            winrt::Windows::UI::Color solidPaneBg = isDark
-                ? winrt::Microsoft::UI::ColorHelper::FromArgb(255, 44, 44, 44)
-                : winrt::Microsoft::UI::ColorHelper::FromArgb(255, 243, 243, 243);
-            NavView().Resources().Insert(
-                winrt::box_value(L"NavigationViewDefaultPaneBackground"),
-                winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(solidPaneBg));
-        }
-        // Force NavigationView to re-resolve {ThemeResource NavigationViewDefaultPaneBackground}
-        NavView().RequestedTheme(isDark ? ElementTheme::Light : ElementTheme::Dark);
-        NavView().RequestedTheme(ElementTheme::Default);
-
-        if (m_hwnd)
-        {
-            BOOL darkMode = isDark ? TRUE : FALSE;
-            DwmSetWindowAttribute(m_hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(darkMode));
-
-            COLORREF captionColor = isDark ? RGB(32, 32, 32) : RGB(243, 243, 243);
-            DwmSetWindowAttribute(m_hwnd, DWMWA_CAPTION_COLOR, &captionColor, sizeof(captionColor));
-
-            SetWindowPos(m_hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
-        }
-
-        UpdateTitleBarButtons(isDark);
-        UpdateThemeStatus();
-
-        if (m_hasAvailableUpdate && !m_availableUpdate.releaseNotes.empty())
-        {
-            if (m_updateDownloadInProgress)
+            if (g_Settings.transparencyEnabled)
             {
-                RenderMarkdownReleaseNotes(UpdateReleaseNotesPanel(), m_availableUpdate.releaseNotes);
+                RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(winrt::Microsoft::UI::Colors::Transparent()));
+                NavView().Resources().Remove(winrt::box_value(L"NavigationViewDefaultPaneBackground"));
             }
             else
             {
-                ShowUpdateAvailableUI(m_availableUpdate);
+                winrt::Windows::UI::Color solidBg = isDark
+                    ? winrt::Microsoft::UI::ColorHelper::FromArgb(255, 32, 32, 32)
+                    : winrt::Microsoft::UI::ColorHelper::FromArgb(255, 243, 243, 243);
+                RootGrid().Background(winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(solidBg));
+
+                winrt::Windows::UI::Color solidPaneBg = isDark
+                    ? winrt::Microsoft::UI::ColorHelper::FromArgb(255, 44, 44, 44)
+                    : winrt::Microsoft::UI::ColorHelper::FromArgb(255, 243, 243, 243);
+                NavView().Resources().Insert(
+                    winrt::box_value(L"NavigationViewDefaultPaneBackground"),
+                    winrt::Microsoft::UI::Xaml::Media::SolidColorBrush(solidPaneBg));
+            }
+            // Force NavigationView to re-resolve {ThemeResource NavigationViewDefaultPaneBackground}
+            NavView().RequestedTheme(isDark ? ElementTheme::Light : ElementTheme::Dark);
+            NavView().RequestedTheme(ElementTheme::Default);
+
+            if (m_hwnd)
+            {
+                BOOL darkMode = isDark ? TRUE : FALSE;
+                DwmSetWindowAttribute(m_hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(darkMode));
+
+                COLORREF captionColor = isDark ? RGB(32, 32, 32) : RGB(243, 243, 243);
+                DwmSetWindowAttribute(m_hwnd, DWMWA_CAPTION_COLOR, &captionColor, sizeof(captionColor));
+
+                SetWindowPos(m_hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
+            }
+
+            UpdateTitleBarButtons(isDark);
+
+            if (m_hasAvailableUpdate && !m_availableUpdate.releaseNotes.empty())
+            {
+                if (m_updateDownloadInProgress)
+                {
+                    RenderMarkdownReleaseNotes(UpdateReleaseNotesPanel(), m_availableUpdate.releaseNotes);
+                }
+                else
+                {
+                    ShowUpdateAvailableUI(m_availableUpdate);
+                }
             }
         }
+
+        UpdateThemeStatus();
     }
 
     void SettingsWindow::UpdateTitleBarButtons(bool isDark)
@@ -4012,7 +4109,7 @@ namespace winrt::ThemeSwitcherApp::implementation
     {
         if (!m_isCapturing) return;
 
-        if (vkCode == VK_ESCAPE && mods == 0)
+        if (vkCode == VK_ESCAPE)
         {
             StopCapture();
             return;

@@ -154,6 +154,7 @@
   "Hk_None": "(Nincs)",
   "Hk_ConflictTitle": "Billentyűparancs-ütközés",
   "Hk_ConflictMsg": "Ezt a billentyűkombinációt már egy másik alkalmazás használja. Válasszon másikat.",
+  "Hk_SelfConflictMsg": "Két gyorsbillentyű ugyanahhoz a billentyűkombinációhoz van rendelve. Adjon meg mindegyikhez egyedi kombinációt.",
   "Hk_PressKey": "Nyomja le a billentyűt...",
   "Hk_PressAnyKey": "Nyomjon le egy billentyűt...",
   "Hk_ResetShortcutsTitle": "Gyorsbillentyűk alaphelyzetbe állítása",

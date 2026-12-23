@@ -871,8 +871,8 @@ void HandleTrayMessage(WPARAM, LPARAM lParam) {
             ShowSettingsAboutPage();
             break;
 
-        case WM_LBUTTONUP:
         case NIN_SELECT:
+        case NIN_KEYSELECT:
         {
             ULONGLONG now = GetTickCount64();
             if (s_lastTrayLeftClick > 0 && (now - s_lastTrayLeftClick) < 50) break;

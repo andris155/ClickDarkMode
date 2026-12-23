@@ -48,7 +48,7 @@ static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_deferredThemeSy
 static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_autoUpdateTimer{ nullptr };
 
 static const wchar_t* MAIN_WND_CLASS = L"ClickDarkMode_MessageWndClass";
-static HWND g_hMainWnd = NULL;
+static std::atomic<HWND> g_hMainWnd{ NULL };
 static UINT g_uTaskbarRestartMsg = 0;
 static bool s_pendingFullGpuReset = false;
 static HANDLE s_hEvents[5] = { NULL, NULL, NULL, NULL, NULL };
@@ -361,10 +361,8 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         case WM_DESTROY:
         {
-            if (g_hMainWnd == hwnd)
-            {
-                g_hMainWnd = NULL;
-            }
+            HWND expected = hwnd;
+            g_hMainWnd.compare_exchange_strong(expected, NULL);
             s_ipcRunning = false;
             if (s_hStopEvent)
             {
@@ -472,10 +470,8 @@ void ExitApp()
         try { s_autoUpdateTimer.Stop(); } catch (...) {}
         s_autoUpdateTimer = nullptr;
     }
-    if (g_hMainWnd)
+    if (HWND h = g_hMainWnd.exchange(NULL))
     {
-        HWND h = g_hMainWnd;
-        g_hMainWnd = NULL;
         DestroyWindow(h);
     }
 
@@ -650,26 +646,29 @@ namespace winrt::ThemeSwitcherApp::implementation
                     int action = actions[dwWait - WAIT_OBJECT_0];
                     if (action == -1) break;
 
+                    HWND hTarget = g_hMainWnd.load();
+                    if (!hTarget) continue;
+
                     if (action == 0) // Show Settings
                     {
-                        if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_SETTINGS, 0), 0);
+                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_SETTINGS, 0), 0);
                     }
                     else if (action == 1) // Exit
                     {
-                        if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_EXIT, 0), 0);
+                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_EXIT, 0), 0);
                         break;
                     }
                     else if (action == 2) // Toggle
                     {
-                        if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), 0);
+                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), 0);
                     }
                     else if (action == 3) // Set Dark
                     {
-                        if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), 0);
+                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), 0);
                     }
                     else if (action == 4) // Set Light
                     {
-                        if (g_hMainWnd) PostMessageW(g_hMainWnd, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), 0);
+                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), 0);
                     }
                 }
             });

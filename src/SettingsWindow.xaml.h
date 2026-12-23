@@ -85,6 +85,8 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool m_isCapturing{ false };
         int m_captureTarget{ 0 }; // 0 = Toggle, 1 = Force Dark, 2 = Force Light
         bool m_isUpdatingUI{ false };
+        int m_lastAppliedTheme{ -1 };
+        int m_lastAppliedTransparency{ -1 };
         std::shared_ptr<std::atomic<bool>> m_isAppExiting{ std::make_shared<std::atomic<bool>>(false) };
         std::shared_ptr<std::atomic<bool>> m_isClosingFlag{ std::make_shared<std::atomic<bool>>(false) };
         bool m_isClosing{ false };

@@ -226,7 +226,7 @@ std::wstring SerializeIni(const AppSettings& s, bool includeState) {
     return content;
 }
 
-void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState, bool loadSettings = true, bool loadSchedule = true) {
+void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState, bool loadSettings = true, bool loadSchedule = true, bool isImport = false) {
     wchar_t buf[MAX_PATH] = { 0 };
 
     if (loadSettings) {
@@ -257,11 +257,11 @@ void LoadFromIniPath(AppSettings& s, const std::wstring& ini, bool includeState,
 
     // ToggleDelayMs
     int delay = (int)GetPrivateProfileIntW(L"Settings", L"ToggleDelayMs", 500, ini.c_str());
-    s.toggleDelayMs = (std::max)(0, delay);
+    s.toggleDelayMs = (std::clamp)(delay, 0, 3000);
 
     // StartWithWindows
     bool regStartup = Config::IsStartWithWindowsEnabled();
-    if (Config::IsInstalledInProgramFiles()) {
+    if (Config::IsInstalledInProgramFiles() && !isImport) {
         s.startWithWindows = regStartup;
     } else {
         int iniStartup = (int)GetPrivateProfileIntW(L"Settings", L"StartWithWindows", -1, ini.c_str());
@@ -498,7 +498,7 @@ bool AppSettings::ImportFromFile(const std::wstring& filePath) {
         return false;
     }
 
-    LoadFromIniPath(*this, filePath, false, sections.hasSettings, sections.hasSchedule);
+    LoadFromIniPath(*this, filePath, false, sections.hasSettings, sections.hasSchedule, true);
     g_lastSavedIniPath.clear();
     g_lastSavedIniContent.clear();
     g_Loc.SetLanguage(language);

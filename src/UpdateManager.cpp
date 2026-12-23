@@ -9,6 +9,7 @@
 #include <winrt/Windows.Data.Json.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cwctype>
 #include <filesystem>
@@ -33,6 +34,7 @@ namespace UpdateManager
         std::mutex g_pendingMutex;
         bool g_hasPendingUpdate = false;
         ReleaseInfo g_pendingUpdate;
+        std::atomic<bool> g_updateDownloadInProgress{ false };
 
         struct WinHttpHandle
         {
@@ -516,6 +518,22 @@ namespace UpdateManager
         g_hasPendingUpdate = false;
     }
 
+    bool IsUpdateDownloadInProgress()
+    {
+        return g_updateDownloadInProgress.load();
+    }
+
+    bool TryBeginUpdateDownload()
+    {
+        bool expected = false;
+        return g_updateDownloadInProgress.compare_exchange_strong(expected, true);
+    }
+
+    void EndUpdateDownload()
+    {
+        g_updateDownloadInProgress.store(false);
+    }
+
     CheckResult CheckForUpdatesSync()
     {
         CheckResult result;
@@ -838,6 +856,29 @@ namespace UpdateManager
         partPath += L".part";
         std::filesystem::remove(partPath, ec);
 
+        bool finalized = false;
+        struct TempCleanupGuard
+        {
+            const std::filesystem::path& dir;
+            const std::filesystem::path& part;
+            bool& success;
+            ~TempCleanupGuard()
+            {
+                if (!success)
+                {
+                    std::error_code cleanEc;
+                    if (!part.empty())
+                    {
+                        std::filesystem::remove(part, cleanEc);
+                    }
+                    if (!dir.empty() && std::filesystem::exists(dir, cleanEc) && std::filesystem::is_empty(dir, cleanEc))
+                    {
+                        std::filesystem::remove(dir, cleanEc);
+                    }
+                }
+            }
+        } cleanupGuard{ tempDir, partPath, finalized };
+
         WinHttpHandle hSession(WinHttpOpen(USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
         if (!hSession)
         {
@@ -1019,6 +1060,7 @@ namespace UpdateManager
             return result;
         }
 
+        finalized = true;
         result.success = true;
         result.filePath = targetPath.wstring();
         return result;
@@ -1095,7 +1137,13 @@ namespace UpdateManager
                << L"$msi = '" << psDownloadedPath << L"'\r\n"
                << L"$exe = '" << psExePath << L"'\r\n"
                << L"$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('\"' + $msi + '\"'), '/passive', '/norestart') -Wait -PassThru\r\n"
-               << L"if ($p -and ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010)) {\r\n"
+               << L"$err = if ($p) { $p.ExitCode } else { -1 }\r\n"
+               << L"if ($err -ne 0 -and $err -ne 3010 -and $err -ne 1602 -and $err -ne 1223) {\r\n"
+               << L"  try {\r\n"
+               << L"    (New-Object -ComObject WScript.Shell).Popup(\"ClickDarkMode could not apply the update (installer exit code $err). The previous version will be restarted.\", 0, \"ClickDarkMode Update Failed\", 48) | Out-Null\r\n"
+               << L"  } catch {}\r\n"
+               << L"}\r\n"
+               << L"if (Test-Path -LiteralPath $exe) {\r\n"
                << L"  Start-Process -FilePath $exe\r\n"
                << L"}\r\n"
                << L"$dir = Split-Path -Parent $MyInvocation.MyCommand.Path\r\n"

@@ -284,6 +284,28 @@ void Unregister(HWND hWnd) {
     }
 }
 
+bool HasSelfConflict() {
+    auto sameHotkey = [](const std::wstring& a, const std::wstring& b) {
+        if (a.empty() || b.empty()) return false;
+        ParsedHotkey pa = ParseAhkHotkey(a);
+        ParsedHotkey pb = ParseAhkHotkey(b);
+        return pa.isValid && pb.isValid && pa.vk == pb.vk && pa.fsModifiers == pb.fsModifiers;
+    };
+
+    if (g_Settings.hotkeyEnabled && g_Settings.forceHotkeysEnabled) {
+        if (sameHotkey(g_Settings.hotkey, g_Settings.darkHotkey) ||
+            sameHotkey(g_Settings.hotkey, g_Settings.lightHotkey)) {
+            return true;
+        }
+    }
+    if (g_Settings.forceHotkeysEnabled) {
+        if (sameHotkey(g_Settings.darkHotkey, g_Settings.lightHotkey)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool HasConflict() {
     if (g_Settings.hotkeyEnabled && !g_Settings.hotkey.empty() && !s_isToggleRegistered) return true;
     if (g_Settings.forceHotkeysEnabled) {

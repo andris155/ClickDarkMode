@@ -95,4 +95,9 @@ namespace UpdateManager
     bool HasPendingBackgroundUpdate(ReleaseInfo& outRelease);
     void SetPendingBackgroundUpdate(const ReleaseInfo& release);
     void ClearPendingBackgroundUpdate();
+
+    // Tracks whether an update download/apply is currently running across window lifetimes (thread-safe).
+    bool IsUpdateDownloadInProgress();
+    bool TryBeginUpdateDownload();
+    void EndUpdateDownload();
 }

@@ -259,8 +259,9 @@ static int GetScheduleOnlyDesiredState() {
 }
 
 int GetDesiredThemeState() {
-    if (g_Settings.scheduleMode == 0) {
-        return -1; // Disabled (Manual only)
+    int schedDesired = GetScheduleOnlyDesiredState();
+    if (schedDesired == -1) {
+        return -1; // Disabled or no active schedule target
     }
 
     if ((g_Settings.darkOnBattery && IsOnBatteryOnly()) ||
@@ -268,7 +269,7 @@ int GetDesiredThemeState() {
         return 0; // Power/Battery rule keeps Dark mode active
     }
 
-    return GetScheduleOnlyDesiredState();
+    return schedDesired;
 }
 
 void Tick() {

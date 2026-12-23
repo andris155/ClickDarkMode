@@ -154,6 +154,7 @@
   "Hk_None": "(None)",
   "Hk_ConflictTitle": "Shortcut conflict",
   "Hk_ConflictMsg": "This shortcut is already in use by another application. Please choose a different key combination.",
+  "Hk_SelfConflictMsg": "Two shortcuts are set to the same key combination. Please assign a unique combination to each shortcut.",
   "Hk_PressKey": "Press key...",
   "Hk_PressAnyKey": "Press any key...",
   "Hk_ResetShortcutsTitle": "Reset Shortcuts",
