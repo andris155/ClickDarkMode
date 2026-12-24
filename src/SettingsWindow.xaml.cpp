@@ -403,13 +403,6 @@ namespace winrt::ThemeSwitcherApp::implementation
                         int y = (std::clamp)(g_Settings.settingsWindowY, savedWork.Y, (std::max)(savedWork.Y, savedWork.Y + savedWork.Height - height));
 
                         m_appWindow.MoveAndResize({ x, y, width, height });
-                        if (g_Settings.settingsWindowMaximized)
-                        {
-                            if (auto presenter = m_appWindow.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
-                            {
-                                presenter.Maximize();
-                            }
-                        }
                         restoredPlacement = true;
                     }
                 }
@@ -433,6 +426,14 @@ namespace winrt::ThemeSwitcherApp::implementation
                     int y = workArea.Y + (screenH - height) / 2;
 
                     m_appWindow.MoveAndResize({ x, y, width, height });
+                }
+
+                if (g_Settings.settingsWindowMaximized)
+                {
+                    if (auto presenter = m_appWindow.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
+                    {
+                        presenter.Maximize();
+                    }
                 }
 
                 // Workaround for WinUI issue #9934:
@@ -480,7 +481,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                     SetClosing(true);
                     StopCapture();
                     if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
-                    if (m_pendingSave || g_Settings.settingsWindowHasPlacement)
+                    if (m_pendingSave || g_Settings.settingsWindowHasPlacement || g_Settings.settingsWindowMaximized)
                     {
                         m_pendingSave = false;
                         g_Settings.Save();
@@ -1692,7 +1693,10 @@ namespace winrt::ThemeSwitcherApp::implementation
                 return;
             }
 
-            auto installRes = UpdateManager::ApplyUpdateSync(releaseCopy, dl.filePath);
+            auto installRes = UpdateManager::ApplyUpdateSync(
+                releaseCopy,
+                dl.filePath,
+                [exiting]() { return exiting && exiting->load(); });
             downloadGuard.active = false;
             UpdateManager::EndUpdateDownload();
             dispatcher.TryEnqueue([weakThis, exiting, installRes = std::move(installRes)]()

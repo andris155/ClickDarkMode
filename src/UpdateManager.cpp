@@ -372,7 +372,16 @@ namespace UpdateManager
             return trimmed;
         }
 
-        bool RunHiddenProcessAndWait(const std::wstring& cmdLine, DWORD timeoutMs, DWORD& outExitCode)
+        std::wstring GetSystem32Path(const wchar_t* relPath)
+        {
+            wchar_t sysDir[MAX_PATH] = {};
+            UINT len = GetSystemDirectoryW(sysDir, MAX_PATH);
+            std::wstring base = (len > 0 && len < MAX_PATH) ? std::wstring(sysDir, len) : L"C:\\Windows\\System32";
+            if (!base.empty() && base.back() != L'\\') base.push_back(L'\\');
+            return base + relPath;
+        }
+
+        bool RunHiddenProcessAndWait(const std::wstring& cmdLine, DWORD timeoutMs, DWORD& outExitCode, const wchar_t* applicationName = nullptr)
         {
             outExitCode = 1;
             std::wstring mutableCmd = cmdLine;
@@ -382,7 +391,7 @@ namespace UpdateManager
             si.wShowWindow = SW_HIDE;
             PROCESS_INFORMATION pi{};
 
-            if (!CreateProcessW(nullptr, mutableCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+            if (!CreateProcessW(applicationName, mutableCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
             {
                 return false;
             }
@@ -1068,7 +1077,10 @@ namespace UpdateManager
         return result;
     }
 
-    InstallResult ApplyUpdateSync(const ReleaseInfo& release, const std::wstring& downloadedPath)
+    InstallResult ApplyUpdateSync(
+        const ReleaseInfo& release,
+        const std::wstring& downloadedPath,
+        const std::function<bool()>& shouldCancel)
     {
         InstallResult result;
         std::error_code ec;
@@ -1132,13 +1144,14 @@ namespace UpdateManager
 
             std::wstring psDownloadedPath = EscapePowerShellSingleQuoted(downloadedPath);
             std::wstring psExePath = EscapePowerShellSingleQuoted(exePath);
+            std::wstring psMsiExec = EscapePowerShellSingleQuoted(GetSystem32Path(L"msiexec.exe"));
 
             std::wstringstream ss;
             ss << L"$ErrorActionPreference = 'SilentlyContinue'\r\n"
                << L"try { Wait-Process -Id " << pid << L" -ErrorAction SilentlyContinue } catch {}\r\n"
                << L"$msi = '" << psDownloadedPath << L"'\r\n"
                << L"$exe = '" << psExePath << L"'\r\n"
-               << L"$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('\"' + $msi + '\"'), '/passive', '/norestart') -Wait -PassThru\r\n"
+               << L"$p = Start-Process -FilePath '" << psMsiExec << L"' -ArgumentList @('/i', ('\"' + $msi + '\"'), '/passive', '/norestart') -Wait -PassThru\r\n"
                << L"$err = if ($p) { $p.ExitCode } else { -1 }\r\n"
                << L"if ($err -ne 0 -and $err -ne 3010 -and $err -ne 1602 -and $err -ne 1223) {\r\n"
                << L"  try {\r\n"
@@ -1162,11 +1175,19 @@ namespace UpdateManager
                 return result;
             }
 
+            if (shouldCancel && shouldCancel())
+            {
+                cleanupUpdateArtifacts({}, scriptPath);
+                result.errorMessage = L"Update cancelled.";
+                return result;
+            }
+
+            std::wstring psExe = GetSystem32Path(L"WindowsPowerShell\\v1.0\\powershell.exe");
             std::wstring scriptParams = L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath.wstring() + L"\"";
             SHELLEXECUTEINFOW sei{};
             sei.cbSize = sizeof(sei);
             sei.lpVerb = L"open";
-            sei.lpFile = L"powershell.exe";
+            sei.lpFile = psExe.c_str();
             sei.lpParameters = scriptParams.c_str();
             sei.nShow = SW_HIDE;
             if (!ShellExecuteExW(&sei))
@@ -1187,17 +1208,25 @@ namespace UpdateManager
             std::filesystem::remove_all(extractDir, ec);
             std::filesystem::create_directories(extractDir, ec);
 
-            std::wstring psCmd = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '"
+            std::wstring psExe = GetSystem32Path(L"WindowsPowerShell\\v1.0\\powershell.exe");
+            std::wstring psCmd = L"\"" + psExe + L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '"
                 + EscapePowerShellSingleQuoted(downloadedPath)
                 + L"' -DestinationPath '"
                 + EscapePowerShellSingleQuoted(extractDir.wstring())
                 + L"' -Force\"";
 
             DWORD exitCode = 1;
-            if (!RunHiddenProcessAndWait(psCmd, 120000, exitCode) || exitCode != 0)
+            if (!RunHiddenProcessAndWait(psCmd, 120000, exitCode, psExe.c_str()) || exitCode != 0)
             {
                 cleanupUpdateArtifacts(extractDir);
                 result.errorMessage = L"Failed to extract portable update archive.";
+                return result;
+            }
+
+            if (shouldCancel && shouldCancel())
+            {
+                cleanupUpdateArtifacts(extractDir);
+                result.errorMessage = L"Update cancelled.";
                 return result;
             }
 
@@ -1217,6 +1246,7 @@ namespace UpdateManager
             std::wstring psAppDir = EscapePowerShellSingleQuoted(appDir.wstring());
             std::wstring psExePath = EscapePowerShellSingleQuoted(exePath);
             std::wstring psDownloadedPath = EscapePowerShellSingleQuoted(downloadedPath);
+            std::wstring psRobocopy = EscapePowerShellSingleQuoted(GetSystem32Path(L"robocopy.exe"));
 
             std::wstringstream ss;
             ss << L"$ErrorActionPreference = 'SilentlyContinue'\r\n"
@@ -1225,7 +1255,7 @@ namespace UpdateManager
                << L"$dst = '" << psAppDir << L"'\r\n"
                << L"$exe = '" << psExePath << L"'\r\n"
                << L"$zip = '" << psDownloadedPath << L"'\r\n"
-               << L"& robocopy.exe $src $dst /E /IS /IT /R:5 /W:1 /XF settings.ini *.log | Out-Null\r\n"
+               << L"& '" << psRobocopy << L"' $src $dst /E /IS /IT /R:5 /W:1 /XF settings.ini *.log | Out-Null\r\n"
                << L"$err = $LASTEXITCODE\r\n"
                << L"if ($err -lt 8) {\r\n"
                << L"  Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue\r\n"
@@ -1251,11 +1281,18 @@ namespace UpdateManager
                 return result;
             }
 
+            if (shouldCancel && shouldCancel())
+            {
+                cleanupUpdateArtifacts(extractDir, scriptPath);
+                result.errorMessage = L"Update cancelled.";
+                return result;
+            }
+
             std::wstring scriptParams = L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath.wstring() + L"\"";
             SHELLEXECUTEINFOW sei{};
             sei.cbSize = sizeof(sei);
             sei.lpVerb = L"open";
-            sei.lpFile = L"powershell.exe";
+            sei.lpFile = psExe.c_str();
             sei.lpParameters = scriptParams.c_str();
             sei.nShow = SW_HIDE;
             if (!ShellExecuteExW(&sei))
