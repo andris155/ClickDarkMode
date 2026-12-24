@@ -451,11 +451,13 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
         else if (m_animState == AnimState::Hiding)
         {
+            StopAnimation();
             if (posChanged)
             {
                 SetWindowPos(m_hwnd, hInsertAfter, targetX, m_currentY, width, height, swpFlags);
             }
-            StartShowAnimation();
+            ScheduleUncloakTimer();
+            m_animState = g_Settings.osdAnimationEnabled ? AnimState::Showing : AnimState::None;
         }
         else if (m_animState == AnimState::Showing)
         {
@@ -545,8 +547,11 @@ namespace winrt::ThemeSwitcherApp::implementation
         QueryPerformanceCounter(&m_animStartQpc);
         if (m_renderingToken.value == 0)
         {
+            auto weak = get_weak();
             m_renderingToken = winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendering(
-                [this](auto&&, auto&&) { UpdateAnimation(); });
+                [weak](auto&&, auto&&) {
+                    if (auto self = weak.get()) self->UpdateAnimation();
+                });
         }
     }
 
@@ -561,8 +566,11 @@ namespace winrt::ThemeSwitcherApp::implementation
         QueryPerformanceCounter(&m_animStartQpc);
         if (m_renderingToken.value == 0)
         {
+            auto weak = get_weak();
             m_renderingToken = winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendering(
-                [this](auto&&, auto&&) { UpdateAnimation(); });
+                [weak](auto&&, auto&&) {
+                    if (auto self = weak.get()) self->UpdateAnimation();
+                });
         }
     }
 

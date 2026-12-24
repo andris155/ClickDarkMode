@@ -279,6 +279,10 @@ bool HasCliSwitch(const wchar_t* cmdLine, const wchar_t* switchName) {
             while (*p && *p != L' ' && *p != L'\t') ++p;
         }
         size_t len = (size_t)(p - start);
+        if (len >= 2 && start[0] == L'"' && start[len - 1] == L'"') {
+            ++start;
+            len -= 2;
+        }
         if (len == switchLen && _wcsnicmp(start, switchName, switchLen) == 0) {
             return true;
         }

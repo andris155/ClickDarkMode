@@ -18,6 +18,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void ShowWindow();
         void ShowAboutPage();
         void HideWindow();
+        void FlushPendingSave();
         void LoadSettingsToUI();
         void ApplyTheme();
         void SetupBackdrop();
@@ -49,7 +50,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         void ExitSearchResults();
         UINT GetCurrentDpi();
         void ScheduleSave();
-        void FlushPendingSave();
 
         void UpdateScheduleVisibility();
         void UpdateSunPreview();
@@ -121,4 +121,5 @@ namespace winrt::ThemeSwitcherApp::factory_implementation
 void ShowSettingsWindow();
 void ShowSettingsAboutPage();
 void CloseSettingsWindow();
+void FlushSettingsPendingSave();
 void OnSettingsThemeChanged();

@@ -82,14 +82,39 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
             g_Settings.target.c_str(),
             schedName);
 
-        if (AttachConsole(ATTACH_PARENT_PROCESS))
-        {
-            HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-            if (hOut && hOut != INVALID_HANDLE_VALUE)
+        auto writeToHandle = [](HANDLE hOut, const std::wstring& line) {
+            DWORD mode = 0;
+            if (GetConsoleMode(hOut, &mode))
             {
-                std::wstring line = std::wstring(statusBuf) + L"\r\n";
                 DWORD written = 0;
                 WriteConsoleW(hOut, line.c_str(), static_cast<DWORD>(line.size()), &written, NULL);
+            }
+            else
+            {
+                int needed = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
+                if (needed > 0)
+                {
+                    std::string utf8(needed, '\0');
+                    WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), utf8.data(), needed, nullptr, nullptr);
+                    DWORD written = 0;
+                    WriteFile(hOut, utf8.data(), static_cast<DWORD>(utf8.size()), &written, NULL);
+                }
+            }
+        };
+
+        std::wstring line = std::wstring(statusBuf) + L"\r\n";
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD fileType = (hOut && hOut != INVALID_HANDLE_VALUE) ? GetFileType(hOut) : FILE_TYPE_UNKNOWN;
+        if (fileType == FILE_TYPE_PIPE || fileType == FILE_TYPE_DISK)
+        {
+            writeToHandle(hOut, line);
+        }
+        else if (AttachConsole(ATTACH_PARENT_PROCESS))
+        {
+            HANDLE hConOut = GetStdHandle(STD_OUTPUT_HANDLE);
+            if (hConOut && hConOut != INVALID_HANDLE_VALUE)
+            {
+                writeToHandle(hConOut, line);
             }
             FreeConsole();
         }

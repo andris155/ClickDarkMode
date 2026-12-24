@@ -73,10 +73,19 @@ std::wstring GetKeyDisplayName(UINT vk) {
     }
 
     UINT scanCode = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
-    wchar_t name[64] = { 0 };
-    LONG lParam = (scanCode << 16);
-    if (GetKeyNameTextW(lParam, name, 64) > 0) {
-        return name;
+    if (scanCode != 0) {
+        LONG lParam = (scanCode << 16);
+        if (vk == VK_RCONTROL || vk == VK_RMENU || vk == VK_INSERT ||
+            vk == VK_DELETE || vk == VK_HOME || vk == VK_END ||
+            vk == VK_PRIOR || vk == VK_NEXT || vk == VK_LEFT ||
+            vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN ||
+            vk == VK_DIVIDE || vk == VK_NUMLOCK) {
+            lParam |= (1 << 24);
+        }
+        wchar_t name[64] = { 0 };
+        if (GetKeyNameTextW(lParam, name, 64) > 0) {
+            return name;
+        }
     }
 
     return L"Key" + std::to_wstring(vk);

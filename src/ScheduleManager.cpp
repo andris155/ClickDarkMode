@@ -107,44 +107,50 @@ void Init(HWND hWnd) {
         });
     }
     UpdateScheduleTimer();
-    HRESULT hrEpm = PowerRegisterForEffectivePowerModeNotifications(
-        EFFECTIVE_POWER_MODE_V2,
-        EffectivePowerModeCallback,
-        nullptr,
-        &s_epmHandle
-    );
-    if (FAILED(hrEpm)) {
-        s_epmHandle = nullptr;
+    if (!s_epmHandle) {
+        HRESULT hrEpm = PowerRegisterForEffectivePowerModeNotifications(
+            EFFECTIVE_POWER_MODE_V2,
+            EffectivePowerModeCallback,
+            nullptr,
+            &s_epmHandle
+        );
+        if (FAILED(hrEpm)) {
+            s_epmHandle = nullptr;
+        }
     }
     try {
         using namespace winrt::Microsoft::Windows::System::Power;
-        s_powerSupplyToken = PowerManager::PowerSupplyStatusChanged(
-            [dq](auto&&, auto&&) {
-                if (dq) {
-                    dq.TryEnqueue([]() {
-                        if (s_hWnd.load() == NULL) return;
+        if (s_powerSupplyToken.value == 0) {
+            s_powerSupplyToken = PowerManager::PowerSupplyStatusChanged(
+                [dq](auto&&, auto&&) {
+                    if (dq) {
+                        dq.TryEnqueue([]() {
+                            if (s_hWnd.load() == NULL) return;
+                            s_hasAcDcOverride = false;
+                            CheckPowerRules(false);
+                        });
+                    } else if (HWND h = s_hWnd.load()) {
                         s_hasAcDcOverride = false;
-                        CheckPowerRules(false);
-                    });
-                } else if (HWND h = s_hWnd.load()) {
-                    s_hasAcDcOverride = false;
-                    PostMessageW(h, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
-                }
-            });
-        s_energySaverToken = PowerManager::EnergySaverStatusChanged(
-            [dq](auto&&, auto&&) {
-                if (dq) {
-                    dq.TryEnqueue([]() {
-                        if (s_hWnd.load() == NULL) return;
-                        CheckPowerRules(false);
-                    });
-                } else if (HWND h = s_hWnd.load()) {
-                    PostMessageW(h, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
-                }
-            });
+                        PostMessageW(h, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+                    }
+                });
+        }
+        if (s_energySaverToken.value == 0) {
+            s_energySaverToken = PowerManager::EnergySaverStatusChanged(
+                [dq](auto&&, auto&&) {
+                    if (dq) {
+                        dq.TryEnqueue([]() {
+                            if (s_hWnd.load() == NULL) return;
+                            CheckPowerRules(false);
+                        });
+                    } else if (HWND h = s_hWnd.load()) {
+                        PostMessageW(h, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+                    }
+                });
+        }
     } catch (...) {}
-    Tick();
     CheckPowerRules(false);
+    Tick();
 }
 
 void Uninit() {
@@ -180,6 +186,7 @@ void Uninit() {
     s_powerRestoreDeferred = false;
     s_hasAcDcOverride = false;
     s_acDcOverride = false;
+    s_effectivePowerMode.store(-1);
 }
 
 TodaySunInfo GetTodaySunInfo(double lat, double lon) {

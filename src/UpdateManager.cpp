@@ -292,7 +292,10 @@ namespace UpdateManager
             out.write(reinterpret_cast<const char*>(kBom), sizeof(kBom));
             std::string utf8 = WideToUtf8(content);
             out.write(utf8.data(), static_cast<std::streamsize>(utf8.size()));
-            return out.good();
+            out.flush();
+            bool ok = out.good();
+            out.close();
+            return ok && !out.fail();
         }
 
         std::wstring GetJsonString(const winrt::Windows::Data::Json::JsonObject& obj, const wchar_t* key)
@@ -348,7 +351,13 @@ namespace UpdateManager
             if (lower.rfind(prefix, 0) == 0)
             {
                 std::wstring hex = lower.substr(prefix.size());
-                if (hex.size() == 64) return hex;
+                if (hex.size() == 64 &&
+                    std::all_of(hex.begin(), hex.end(), [](wchar_t ch) {
+                        return (ch >= L'0' && ch <= L'9') || (ch >= L'a' && ch <= L'f');
+                    }))
+                {
+                    return hex;
+                }
             }
             return L"";
         }
@@ -484,8 +493,10 @@ namespace UpdateManager
     {
         int aMaj = 0, aMin = 0, aPat = 0;
         int bMaj = 0, bMin = 0, bPat = 0;
-        ParseSemVer(a, aMaj, aMin, aPat);
-        ParseSemVer(b, bMaj, bMin, bPat);
+        if (!ParseSemVer(a, aMaj, aMin, aPat) || !ParseSemVer(b, bMaj, bMin, bPat))
+        {
+            return 0;
+        }
         if (aMaj != bMaj) return (aMaj > bMaj) ? 1 : -1;
         if (aMin != bMin) return (aMin > bMin) ? 1 : -1;
         if (aPat != bPat) return (aPat > bPat) ? 1 : -1;
@@ -770,7 +781,11 @@ namespace UpdateManager
                         bool isExact = EndsWithInsensitive(lowerName, wantSuffix);
                         bool isFallback = !foundExact &&
                                           EndsWithInsensitive(lowerName, fallbackSuffix) &&
-                                          lowerName.find(arch) != std::wstring::npos;
+                                          lowerName.find(L"clickdarkmode") != std::wstring::npos &&
+                                          lowerName.find(arch) != std::wstring::npos &&
+                                          lowerName.find(L"debug") == std::wstring::npos &&
+                                          lowerName.find(L"symbol") == std::wstring::npos &&
+                                          lowerName.find(L"pdb") == std::wstring::npos;
 
                         if (isExact || isFallback)
                         {
@@ -805,8 +820,21 @@ namespace UpdateManager
     {
         std::thread([cb = std::move(callback)]()
         {
-            CheckResult res = CheckForUpdatesSync();
-            if (cb) cb(std::move(res));
+            try
+            {
+                CheckResult res = CheckForUpdatesSync();
+                if (cb) cb(std::move(res));
+            }
+            catch (...)
+            {
+                if (cb)
+                {
+                    CheckResult err;
+                    err.status = CheckStatus::NetworkError;
+                    err.errorMessage = L"Unexpected error while checking for updates.";
+                    cb(std::move(err));
+                }
+            }
         }).detach();
     }
 
@@ -951,9 +979,9 @@ namespace UpdateManager
 
                 DWORD locSize = 0;
                 WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, nullptr, &locSize, WINHTTP_NO_HEADER_INDEX);
-                if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || locSize == 0)
+                if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || locSize == 0 || locSize > 8192)
                 {
-                    result.errorMessage = L"Download redirect was missing a Location header.";
+                    result.errorMessage = L"Download redirect was missing or had an invalid Location header.";
                     return result;
                 }
 
@@ -983,6 +1011,7 @@ namespace UpdateManager
         }
 
         uint64_t totalBytes = release.assetSize;
+        bool hasContentLength = false;
         wchar_t contentLengthBuf[64] = {};
         DWORD contentLengthSize = sizeof(contentLengthBuf);
         if (WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, contentLengthBuf, &contentLengthSize, WINHTTP_NO_HEADER_INDEX))
@@ -992,6 +1021,7 @@ namespace UpdateManager
             if (endPtr != contentLengthBuf && parsed > 0)
             {
                 totalBytes = static_cast<uint64_t>(parsed);
+                hasContentLength = true;
             }
         }
 
@@ -1039,7 +1069,7 @@ namespace UpdateManager
             return result;
         }
 
-        if (!readOk || !writeOk || downloaded == 0 || (totalBytes > 0 && downloaded != totalBytes))
+        if (!readOk || !writeOk || downloaded == 0 || (hasContentLength && totalBytes > 0 && downloaded != totalBytes))
         {
             std::filesystem::remove(partPath, ec);
             result.errorMessage = L"Download was incomplete or interrupted.";
@@ -1138,7 +1168,14 @@ namespace UpdateManager
             // Launch a tiny detached PowerShell helper that waits for this PID to exit,
             // runs msiexec /passive (which triggers UAC if needed), and relaunches ClickDarkMode.
             // Uses UTF-8 with BOM so non-ASCII usernames/paths work reliably without cmd.exe chcp bugs.
+            ec.clear();
             std::filesystem::create_directories(tempDir, ec);
+            if (ec)
+            {
+                cleanupUpdateArtifacts({});
+                result.errorMessage = L"Failed to create updater temporary directory.";
+                return result;
+            }
             std::filesystem::path scriptPath = tempDir / L"apply_msi_update.ps1";
             DWORD pid = GetCurrentProcessId();
 
@@ -1205,8 +1242,15 @@ namespace UpdateManager
         {
             // Portable ZIP: extract FIRST before closing the running app.
             std::filesystem::path extractDir = tempDir / L"extracted";
+            ec.clear();
             std::filesystem::remove_all(extractDir, ec);
-            std::filesystem::create_directories(extractDir, ec);
+            ec.clear();
+            if (!std::filesystem::create_directories(extractDir, ec) && ec)
+            {
+                cleanupUpdateArtifacts(extractDir);
+                result.errorMessage = L"Failed to create extraction directory.";
+                return result;
+            }
 
             std::wstring psExe = GetSystem32Path(L"WindowsPowerShell\\v1.0\\powershell.exe");
             std::wstring psCmd = L"\"" + psExe + L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '"

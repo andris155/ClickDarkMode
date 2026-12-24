@@ -353,6 +353,21 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             return 0;
         }
 
+        case WM_QUERYENDSESSION:
+        {
+            return TRUE;
+        }
+
+        case WM_ENDSESSION:
+        {
+            if (wParam != FALSE)
+            {
+                FlushSettingsPendingSave();
+                g_Settings.Save();
+            }
+            return 0;
+        }
+
         case WM_CLOSE:
         {
             ExitApp();
@@ -609,69 +624,89 @@ namespace winrt::ThemeSwitcherApp::implementation
             s_hEvents[2] = CreateEventW(NULL, FALSE, FALSE, EVENT_NAME_TOGGLE);
             s_hEvents[3] = CreateEventW(NULL, FALSE, FALSE, EVENT_NAME_DARK);
             s_hEvents[4] = CreateEventW(NULL, FALSE, FALSE, EVENT_NAME_LIGHT);
+            bool ipcHandlesReady = (s_hStopEvent != NULL);
             for (int i = 0; i < 5; ++i)
             {
-                if (s_hEvents[i]) ResetEvent(s_hEvents[i]);
-            }
-            s_ipcRunning = true;
-
-            s_ipcThread = std::thread([]()
-            {
-                HANDLE waitHandles[6] = {};
-                int actions[6] = {};
-                DWORD count = 0;
-
-                if (s_hStopEvent)
+                if (!s_hEvents[i])
                 {
+                    ipcHandlesReady = false;
+                }
+                else
+                {
+                    ResetEvent(s_hEvents[i]);
+                }
+            }
+            if (ipcHandlesReady)
+            {
+                s_ipcRunning = true;
+
+                s_ipcThread = std::thread([]()
+                {
+                    HANDLE waitHandles[6] = {};
+                    int actions[6] = {};
+                    DWORD count = 0;
+
                     waitHandles[count] = s_hStopEvent;
                     actions[count] = -1; // Stop
                     ++count;
-                }
-                for (int i = 0; i < 5; ++i)
-                {
-                    if (s_hEvents[i])
+                    for (int i = 0; i < 5; ++i)
                     {
                         waitHandles[count] = s_hEvents[i];
                         actions[count] = i;
                         ++count;
                     }
-                }
-                if (count == 0) return;
 
-                while (s_ipcRunning)
+                    while (s_ipcRunning)
+                    {
+                        DWORD dwWait = WaitForMultipleObjects(count, waitHandles, FALSE, INFINITE);
+                        if (!s_ipcRunning || dwWait == WAIT_FAILED || dwWait < WAIT_OBJECT_0 || dwWait >= WAIT_OBJECT_0 + count) break;
+
+                        int action = actions[dwWait - WAIT_OBJECT_0];
+                        if (action == -1) break;
+
+                        HWND hTarget = g_hMainWnd.load();
+                        if (!hTarget) continue;
+
+                        if (action == 0) // Show Settings
+                        {
+                            PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_SETTINGS, 0), 0);
+                        }
+                        else if (action == 1) // Exit
+                        {
+                            PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_EXIT, 0), 0);
+                            break;
+                        }
+                        else if (action == 2) // Toggle
+                        {
+                            PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), 0);
+                        }
+                        else if (action == 3) // Set Dark
+                        {
+                            PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), 0);
+                        }
+                        else if (action == 4) // Set Light
+                        {
+                            PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), 0);
+                        }
+                    }
+                });
+            }
+            else
+            {
+                if (s_hStopEvent)
                 {
-                    DWORD dwWait = WaitForMultipleObjects(count, waitHandles, FALSE, INFINITE);
-                    if (!s_ipcRunning || dwWait == WAIT_FAILED || dwWait < WAIT_OBJECT_0 || dwWait >= WAIT_OBJECT_0 + count) break;
-
-                    int action = actions[dwWait - WAIT_OBJECT_0];
-                    if (action == -1) break;
-
-                    HWND hTarget = g_hMainWnd.load();
-                    if (!hTarget) continue;
-
-                    if (action == 0) // Show Settings
+                    CloseHandle(s_hStopEvent);
+                    s_hStopEvent = NULL;
+                }
+                for (int i = 0; i < 5; ++i)
+                {
+                    if (s_hEvents[i])
                     {
-                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_SETTINGS, 0), 0);
-                    }
-                    else if (action == 1) // Exit
-                    {
-                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_EXIT, 0), 0);
-                        break;
-                    }
-                    else if (action == 2) // Toggle
-                    {
-                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_TOGGLE, 0), 0);
-                    }
-                    else if (action == 3) // Set Dark
-                    {
-                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_DARK, 0), 0);
-                    }
-                    else if (action == 4) // Set Light
-                    {
-                        PostMessageW(hTarget, WM_COMMAND, MAKEWPARAM(IDM_TRAY_LIGHT, 0), 0);
+                        CloseHandle(s_hEvents[i]);
+                        s_hEvents[i] = NULL;
                     }
                 }
-            });
+            }
 
             // Check command line for --settings / -s, --dark / -d, --light / -l, or --toggle / -t
             LPWSTR cmdLine = GetCommandLineW();

@@ -281,7 +281,6 @@ namespace winrt::ThemeSwitcherApp::implementation
             m_saveDebounceToken = {};
             m_saveDebounceTimer = nullptr;
         }
-        FlushPendingSave();
         if (m_hwnd)
         {
             RemoveWindowSubclass(m_hwnd, SubclassProc, 1);
@@ -1621,111 +1620,142 @@ namespace winrt::ThemeSwitcherApp::implementation
                 }
             } downloadGuard;
 
-            auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct, exiting](uint64_t downloaded, uint64_t total) -> bool
+            try
             {
-                if (exiting && exiting->load()) return false;
-                if (total > 0)
+                auto dl = UpdateManager::DownloadReleaseSync(releaseCopy, [weakThis, dispatcher, lastPct, exiting](uint64_t downloaded, uint64_t total) -> bool
                 {
-                    int pct = static_cast<int>((downloaded * 100ULL) / total);
-                    if (pct > 100) pct = 100;
-                    if (pct != *lastPct)
+                    if (exiting && exiting->load()) return false;
+                    if (total > 0)
                     {
-                        *lastPct = pct;
-                        dispatcher.TryEnqueue([weakThis, pct]()
+                        int pct = static_cast<int>((downloaded * 100ULL) / total);
+                        if (pct > 100) pct = 100;
+                        if (pct != *lastPct)
                         {
-                            auto strong = weakThis.get();
-                            if (!strong || strong->IsExiting() || strong->m_isClosing) return;
-                            strong->UpdateDownloadProgressBar().IsIndeterminate(false);
-                            strong->UpdateDownloadProgressBar().Value(static_cast<double>(pct));
-                            std::wstring tmpl = g_Loc.Get(L"Update_StatusDownloading", L"Downloading update... %d%%");
-                            strong->DownloadInstallUpdateButtonText().Text(LocalizationManager::FormatPercent(tmpl, pct));
-                        });
+                            *lastPct = pct;
+                            dispatcher.TryEnqueue([weakThis, pct]()
+                            {
+                                auto strong = weakThis.get();
+                                if (!strong || strong->IsExiting() || strong->m_isClosing) return;
+                                strong->UpdateDownloadProgressBar().IsIndeterminate(false);
+                                strong->UpdateDownloadProgressBar().Value(static_cast<double>(pct));
+                                std::wstring tmpl = g_Loc.Get(L"Update_StatusDownloading", L"Downloading update... %d%%");
+                                strong->DownloadInstallUpdateButtonText().Text(LocalizationManager::FormatPercent(tmpl, pct));
+                            });
+                        }
                     }
-                }
-                return true;
-            });
+                    return true;
+                });
 
-            if (!dl.success)
-            {
+                if (!dl.success)
+                {
+                    downloadGuard.active = false;
+                    UpdateManager::EndUpdateDownload();
+                    dispatcher.TryEnqueue([weakThis, err = dl.errorMessage]()
+                    {
+                        if (auto strong = weakThis.get())
+                        {
+                            strong->m_updateDownloadInProgress = false;
+                        }
+                        if (s_settingsWindow)
+                        {
+                            auto active = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
+                            if (active && !active->IsExiting() && !active->m_isClosing)
+                            {
+                                active->OnUpdateDownloadFailed(err);
+                            }
+                        }
+                    });
+                    return;
+                }
+
+                dispatcher.TryEnqueue([weakThis]()
+                {
+                    auto strong = weakThis.get();
+                    if (!strong || strong->IsExiting() || strong->m_isClosing) return;
+                    strong->UpdateDownloadProgressBar().IsIndeterminate(true);
+                    strong->DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_StatusApplying", L"Preparing update and restarting ClickDarkMode..."));
+                });
+
+                if (exiting && exiting->load())
+                {
+                    if (!dl.filePath.empty())
+                    {
+                        std::error_code cleanEc;
+                        std::filesystem::path downloaded(dl.filePath);
+                        std::filesystem::remove(downloaded, cleanEc);
+                        auto parentDir = downloaded.parent_path();
+                        if (!parentDir.empty() &&
+                            std::filesystem::exists(parentDir, cleanEc) &&
+                            std::filesystem::is_empty(parentDir, cleanEc))
+                        {
+                            std::filesystem::remove(parentDir, cleanEc);
+                        }
+                    }
+                    return;
+                }
+
+                auto installRes = UpdateManager::ApplyUpdateSync(
+                    releaseCopy,
+                    dl.filePath,
+                    [exiting]() { return exiting && exiting->load(); });
                 downloadGuard.active = false;
                 UpdateManager::EndUpdateDownload();
-                dispatcher.TryEnqueue([weakThis, err = dl.errorMessage]()
+                dispatcher.TryEnqueue([weakThis, exiting, installRes = std::move(installRes)]()
                 {
                     if (auto strong = weakThis.get())
                     {
                         strong->m_updateDownloadInProgress = false;
+                    }
+                    if (installRes.success && installRes.shouldExitApp)
+                    {
+                        ExitApp();
+                        return;
                     }
                     if (s_settingsWindow)
                     {
                         auto active = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
                         if (active && !active->IsExiting() && !active->m_isClosing)
                         {
-                            active->OnUpdateDownloadFailed(err);
+                            active->OnUpdateDownloadFailed(installRes.errorMessage);
+                            return;
                         }
                     }
+                    if (!exiting || !exiting->load())
+                    {
+                        TrayIcon::ShowBalloonNotification(
+                            g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"),
+                            installRes.errorMessage);
+                    }
                 });
-                return;
             }
-
-            dispatcher.TryEnqueue([weakThis]()
+            catch (...)
             {
-                auto strong = weakThis.get();
-                if (!strong || strong->IsExiting() || strong->m_isClosing) return;
-                strong->UpdateDownloadProgressBar().IsIndeterminate(true);
-                strong->DownloadInstallUpdateButtonText().Text(g_Loc.Get(L"Update_StatusApplying", L"Preparing update and restarting ClickDarkMode..."));
-            });
-
-            if (exiting && exiting->load())
-            {
-                if (!dl.filePath.empty())
+                downloadGuard.active = false;
+                UpdateManager::EndUpdateDownload();
+                dispatcher.TryEnqueue([weakThis, exiting]()
                 {
-                    std::error_code cleanEc;
-                    std::filesystem::path downloaded(dl.filePath);
-                    std::filesystem::remove(downloaded, cleanEc);
-                    auto parentDir = downloaded.parent_path();
-                    if (!parentDir.empty() &&
-                        std::filesystem::exists(parentDir, cleanEc) &&
-                        std::filesystem::is_empty(parentDir, cleanEc))
+                    if (auto strong = weakThis.get())
                     {
-                        std::filesystem::remove(parentDir, cleanEc);
+                        strong->m_updateDownloadInProgress = false;
                     }
-                }
-                return;
+                    std::wstring err = L"Unexpected error while downloading or applying the update.";
+                    if (s_settingsWindow)
+                    {
+                        auto active = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
+                        if (active && !active->IsExiting() && !active->m_isClosing)
+                        {
+                            active->OnUpdateDownloadFailed(err);
+                            return;
+                        }
+                    }
+                    if (!exiting || !exiting->load())
+                    {
+                        TrayIcon::ShowBalloonNotification(
+                            g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"),
+                            err);
+                    }
+                });
             }
-
-            auto installRes = UpdateManager::ApplyUpdateSync(
-                releaseCopy,
-                dl.filePath,
-                [exiting]() { return exiting && exiting->load(); });
-            downloadGuard.active = false;
-            UpdateManager::EndUpdateDownload();
-            dispatcher.TryEnqueue([weakThis, exiting, installRes = std::move(installRes)]()
-            {
-                if (auto strong = weakThis.get())
-                {
-                    strong->m_updateDownloadInProgress = false;
-                }
-                if (installRes.success && installRes.shouldExitApp)
-                {
-                    ExitApp();
-                    return;
-                }
-                if (s_settingsWindow)
-                {
-                    auto active = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
-                    if (active && !active->IsExiting() && !active->m_isClosing)
-                    {
-                        active->OnUpdateDownloadFailed(installRes.errorMessage);
-                        return;
-                    }
-                }
-                if (!exiting || !exiting->load())
-                {
-                    TrayIcon::ShowBalloonNotification(
-                        g_Loc.Get(L"Update_StatusErrorTitle", L"Update check failed"),
-                        installRes.errorMessage);
-                }
-            });
         }).detach();
     }
 
@@ -2385,12 +2415,21 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             if (!Config::IsInstalledInProgramFiles())
             {
-                StartupToggle().IsOn(g_Settings.startWithWindows);
+                m_isUpdatingUI = true;
+                StartupToggle().IsOn(false);
+                m_isUpdatingUI = false;
                 return;
             }
-            g_Settings.startWithWindows = StartupToggle().IsOn();
-            StartupStatusText().Text(g_Loc.Get(g_Settings.startWithWindows ? L"Common_On" : L"Common_Off", g_Settings.startWithWindows ? L"On" : L"Off").c_str());
-            ScheduleSave();
+            bool desired = StartupToggle().IsOn();
+            Config::SetStartWithWindows(desired);
+            bool actual = Config::IsStartWithWindowsEnabled();
+            if (actual != desired)
+            {
+                m_isUpdatingUI = true;
+                StartupToggle().IsOn(actual);
+                m_isUpdatingUI = false;
+            }
+            StartupStatusText().Text(g_Loc.Get(actual ? L"Common_On" : L"Common_Off", actual ? L"On" : L"Off").c_str());
         });
 
         // Import / Export Settings
@@ -2690,6 +2729,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             if (m_isUpdatingUI) return;
             auto ts = e.NewTime();
+            if (ts.count() < 0) return;
             int64_t totalSec = ts.count() / 10000000LL;
             g_Settings.scheduleLightHour = static_cast<int>((totalSec / 3600) % 24);
             g_Settings.scheduleLightMinute = static_cast<int>((totalSec / 60) % 60);
@@ -2701,6 +2741,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             if (m_isUpdatingUI) return;
             auto ts = e.NewTime();
+            if (ts.count() < 0) return;
             int64_t totalSec = ts.count() / 10000000LL;
             g_Settings.scheduleDarkHour = static_cast<int>((totalSec / 3600) % 24);
             g_Settings.scheduleDarkMinute = static_cast<int>((totalSec / 60) % 60);
@@ -3365,9 +3406,10 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         // Startup
         bool isInstalled = Config::IsInstalledInProgramFiles();
+        bool startupEnabled = isInstalled ? Config::IsStartWithWindowsEnabled() : false;
         StartupToggle().IsEnabled(isInstalled);
-        StartupToggle().IsOn(g_Settings.startWithWindows);
-        StartupStatusText().Text(g_Loc.Get(g_Settings.startWithWindows ? L"Common_On" : L"Common_Off", g_Settings.startWithWindows ? L"On" : L"Off").c_str());
+        StartupToggle().IsOn(startupEnabled);
+        StartupStatusText().Text(g_Loc.Get(startupEnabled ? L"Common_On" : L"Common_Off", startupEnabled ? L"On" : L"Off").c_str());
 
         // Tray Icon Mode
         int trayIconModeIdx = g_Settings.trayIconMode;
@@ -3508,8 +3550,10 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     winrt::fire_and_forget SettingsWindow::ExportSettingsAsync()
     {
-        auto lifetime = get_strong();
+        auto weak = get_weak();
         auto dq = this->DispatcherQueue();
+        HWND hwnd = m_hwnd;
+        if (!hwnd || !IsWindow(hwnd)) co_return;
         ExportSettingsButton().IsEnabled(false);
         ImportSettingsButton().IsEnabled(false);
 
@@ -3517,13 +3561,17 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool canceled = false;
         try
         {
-            auto windowId = winrt::Microsoft::UI::GetWindowIdFromWindow(m_hwnd);
+            auto windowId = winrt::Microsoft::UI::GetWindowIdFromWindow(hwnd);
             winrt::Microsoft::Windows::Storage::Pickers::FileSavePicker picker(windowId);
             picker.SuggestedStartLocation(winrt::Microsoft::Windows::Storage::Pickers::PickerLocationId::DocumentsLibrary);
             picker.SuggestedFileName(L"ClickDarkMode-settings");
             picker.FileTypeChoices().Insert(L"INI", winrt::single_threaded_vector<winrt::hstring>({ L".ini" }));
 
             auto result = co_await picker.PickSaveFileAsync();
+            if (auto self = weak.get(); !self || self->m_isClosing || self->IsExiting())
+            {
+                co_return;
+            }
             if (!result)
             {
                 canceled = true;
@@ -3541,14 +3589,15 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (dq)
         {
-            dq.TryEnqueue([this, lifetime, succeeded, canceled]()
+            dq.TryEnqueue([weak, succeeded, canceled]()
             {
-                if (m_isClosing || IsExiting()) return;
-                ExportSettingsButton().IsEnabled(true);
-                ImportSettingsButton().IsEnabled(true);
+                auto self = weak.get();
+                if (!self || self->m_isClosing || self->IsExiting()) return;
+                self->ExportSettingsButton().IsEnabled(true);
+                self->ImportSettingsButton().IsEnabled(true);
                 if (!canceled)
                 {
-                    ShowSettingsTransferStatus(
+                    self->ShowSettingsTransferStatus(
                         succeeded,
                         succeeded
                             ? g_Loc.Get(L"Gen_ExportSuccessMsg", L"Settings exported successfully.")
@@ -3560,8 +3609,10 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     winrt::fire_and_forget SettingsWindow::ImportSettingsAsync()
     {
-        auto lifetime = get_strong();
+        auto weak = get_weak();
         auto dq = this->DispatcherQueue();
+        HWND hwnd = m_hwnd;
+        if (!hwnd || !IsWindow(hwnd)) co_return;
         ExportSettingsButton().IsEnabled(false);
         ImportSettingsButton().IsEnabled(false);
 
@@ -3569,13 +3620,17 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool canceled = false;
         try
         {
-            auto windowId = winrt::Microsoft::UI::GetWindowIdFromWindow(m_hwnd);
+            auto windowId = winrt::Microsoft::UI::GetWindowIdFromWindow(hwnd);
             winrt::Microsoft::Windows::Storage::Pickers::FileOpenPicker picker(windowId);
             picker.ViewMode(winrt::Microsoft::Windows::Storage::Pickers::PickerViewMode::List);
             picker.SuggestedStartLocation(winrt::Microsoft::Windows::Storage::Pickers::PickerLocationId::DocumentsLibrary);
             picker.FileTypeFilter().Append(L".ini");
 
             auto result = co_await picker.PickSingleFileAsync();
+            if (auto self = weak.get(); !self || self->m_isClosing || self->IsExiting())
+            {
+                co_return;
+            }
             if (!result)
             {
                 canceled = true;
@@ -3593,21 +3648,22 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (dq)
         {
-            dq.TryEnqueue([this, lifetime, succeeded, canceled]()
+            dq.TryEnqueue([weak, succeeded, canceled]()
             {
-                if (m_isClosing || IsExiting()) return;
-                ExportSettingsButton().IsEnabled(true);
-                ImportSettingsButton().IsEnabled(true);
+                auto self = weak.get();
+                if (!self || self->m_isClosing || self->IsExiting()) return;
+                self->ExportSettingsButton().IsEnabled(true);
+                self->ImportSettingsButton().IsEnabled(true);
                 if (!canceled)
                 {
                     if (succeeded)
                     {
-                        ApplySettingsReload();
-                        ShowSettingsTransferStatus(true, g_Loc.Get(L"Gen_ImportSuccessMsg", L"Settings imported successfully."));
+                        self->ApplySettingsReload();
+                        self->ShowSettingsTransferStatus(true, g_Loc.Get(L"Gen_ImportSuccessMsg", L"Settings imported successfully."));
                     }
                     else
                     {
-                        ShowSettingsTransferStatus(false, g_Loc.Get(L"Gen_ImportErrorMsg", L"Failed to import settings. Make sure the file is a valid ClickDarkMode settings file."));
+                        self->ShowSettingsTransferStatus(false, g_Loc.Get(L"Gen_ImportErrorMsg", L"Failed to import settings. Make sure the file is a valid ClickDarkMode settings file."));
                     }
                 }
             });
@@ -3616,28 +3672,29 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     winrt::fire_and_forget SettingsWindow::DetectLocationAsync()
     {
-        auto lifetime = get_strong();
+        auto weak = get_weak();
         auto dq = this->DispatcherQueue();
         uint64_t detectGen = ++s_locationDetectGen;
 
         DetectLocationButton().IsEnabled(false);
         DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_LocDetecting", L"Detecting..."));
 
-        auto showLocationError = [this, lifetime, dq, detectGen](InfoBarSeverity severity, const wchar_t* titleKey, const wchar_t* titleDef, const wchar_t* msgKey, const wchar_t* msgDef)
+        auto showLocationError = [weak, dq, detectGen](InfoBarSeverity severity, const wchar_t* titleKey, const wchar_t* titleDef, const wchar_t* msgKey, const wchar_t* msgDef)
         {
             if (!dq) return;
-            dq.TryEnqueue([this, lifetime, detectGen, severity, titleKey, titleDef, msgKey, msgDef]()
+            dq.TryEnqueue([weak, detectGen, severity, titleKey, titleDef, msgKey, msgDef]()
             {
-                if (m_isClosing || IsExiting()) return;
+                auto self = weak.get();
+                if (!self || self->m_isClosing || self->IsExiting()) return;
                 if (detectGen != s_locationDetectGen.load()) return;
-                LocationStatusInfoBar().Severity(severity);
-                LocationStatusInfoBar().Title(g_Loc.Get(titleKey, titleDef));
-                LocationStatusInfoBar().Message(g_Loc.Get(msgKey, msgDef));
-                LocationStatusInfoBar().IsOpen(true);
-                LocationStatusInfoBar().Visibility(Visibility::Visible);
+                self->LocationStatusInfoBar().Severity(severity);
+                self->LocationStatusInfoBar().Title(g_Loc.Get(titleKey, titleDef));
+                self->LocationStatusInfoBar().Message(g_Loc.Get(msgKey, msgDef));
+                self->LocationStatusInfoBar().IsOpen(true);
+                self->LocationStatusInfoBar().Visibility(Visibility::Visible);
 
-                DetectLocationButton().IsEnabled(true);
-                DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
+                self->DetectLocationButton().IsEnabled(true);
+                self->DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
             });
         };
 
@@ -3678,28 +3735,29 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             if (dq)
             {
-                dq.TryEnqueue([this, lifetime, detectGen, lat, lon]()
+                dq.TryEnqueue([weak, detectGen, lat, lon]()
                 {
-                    if (m_isClosing || IsExiting()) return;
+                    auto self = weak.get();
+                    if (!self || self->m_isClosing || self->IsExiting()) return;
                     if (detectGen != s_locationDetectGen.load() || g_Settings.scheduleSunSource != 0) return;
-                    m_isUpdatingUI = true;
+                    self->m_isUpdatingUI = true;
                     g_Settings.scheduleLatitude = lat;
                     g_Settings.scheduleLongitude = lon;
-                    LatitudeNumberBox().Value(lat);
-                    LongitudeNumberBox().Value(lon);
-                    LocationPresetComboBox().SelectedIndex(-1);
+                    self->LatitudeNumberBox().Value(lat);
+                    self->LongitudeNumberBox().Value(lon);
+                    self->LocationPresetComboBox().SelectedIndex(-1);
                     g_Settings.Save();
-                    m_isUpdatingUI = false;
+                    self->m_isUpdatingUI = false;
 
-                    LocationStatusInfoBar().IsOpen(false);
-                    LocationStatusInfoBar().Visibility(Visibility::Collapsed);
+                    self->LocationStatusInfoBar().IsOpen(false);
+                    self->LocationStatusInfoBar().Visibility(Visibility::Collapsed);
 
-                    UpdateDetectedLocationText();
-                    UpdateSunPreview();
+                    self->UpdateDetectedLocationText();
+                    self->UpdateSunPreview();
                     ScheduleManager::Refresh(true);
 
-                    DetectLocationButton().IsEnabled(true);
-                    DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
+                    self->DetectLocationButton().IsEnabled(true);
+                    self->DetectLocationBtnText().Text(g_Loc.Get(L"Schedule_DetectLocation", L"Detect"));
                 });
             }
         }
@@ -3775,11 +3833,8 @@ namespace winrt::ThemeSwitcherApp::implementation
                 swprintf_s(setBuf, L"%02d:%02d", info.setHour, info.setMin);
             }
 
-            wchar_t buf[256];
-            swprintf_s(buf, L"%s: %s   |   %s: %s",
-                sunriseLabel.c_str(), riseBuf,
-                sunsetLabel.c_str(), setBuf);
-            SunPreviewStatusText().Text(buf);
+            std::wstring preview = sunriseLabel + L": " + riseBuf + L"   |   " + sunsetLabel + L": " + setBuf;
+            SunPreviewStatusText().Text(preview.c_str());
         }
         else if (info.isPolarDay)
         {
@@ -4265,6 +4320,22 @@ void CloseSettingsWindow()
             }
             s_settingsWindow.Close();
             s_settingsWindow = nullptr;
+        }
+        catch (...) {}
+    }
+}
+
+void FlushSettingsPendingSave()
+{
+    if (s_settingsWindow)
+    {
+        try
+        {
+            auto impl = winrt::get_self<winrt::ThemeSwitcherApp::implementation::SettingsWindow>(s_settingsWindow);
+            if (impl)
+            {
+                impl->FlushPendingSave();
+            }
         }
         catch (...) {}
     }

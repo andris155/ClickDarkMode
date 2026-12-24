@@ -20,15 +20,19 @@ LocalizationManager::LocalizationManager()
 }
 
 std::wstring LocalizationManager::GetWindowsDisplayLanguage() const {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::wstring langDirCopy;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        langDirCopy = m_langDir;
+    }
     try {
         auto languages = winrt::Windows::System::UserProfile::GlobalizationPreferences::Languages();
         if (languages && languages.Size() > 0) {
-            if (!m_langDir.empty() && fs::exists(m_langDir)) {
+            if (!langDirCopy.empty() && fs::exists(langDirCopy)) {
                 // First pass: exact match (e.g. "hu-HU.json")
                 for (auto const& lang : languages) {
                     std::wstring code = lang.c_str();
-                    if (fs::exists(fs::path(m_langDir) / (code + L".json"))) {
+                    if (fs::exists(fs::path(langDirCopy) / (code + L".json"))) {
                         return code;
                     }
                 }
@@ -38,7 +42,7 @@ std::wstring LocalizationManager::GetWindowsDisplayLanguage() const {
                     size_t dashPos = code.find(L'-');
                     std::wstring prefix = (dashPos != std::wstring::npos) ? code.substr(0, dashPos) : code;
                     if (!prefix.empty()) {
-                        for (const auto& entry : fs::directory_iterator(m_langDir)) {
+                        for (const auto& entry : fs::directory_iterator(langDirCopy)) {
                             if (entry.is_regular_file() && entry.path().extension() == L".json") {
                                 std::wstring stem = entry.path().stem().wstring();
                                 if (_wcsicmp(stem.c_str(), prefix.c_str()) == 0 ||
@@ -428,8 +432,15 @@ void LocalizationManager::Initialize(const std::wstring& baseDir) {
     ScanLanguageFiles();
 
     std::wstring fallbackPath = (fs::path(m_langDir) / L"en-US.json").wstring();
+    std::unordered_map<std::wstring, std::wstring> loadedFallback;
     std::wstring c, n;
-    LoadLanguageFile(fallbackPath, m_fallbackStrings, c, n);
+    if (LoadLanguageFile(fallbackPath, loadedFallback, c, n)) {
+        for (auto& kv : loadedFallback) {
+            if (!kv.second.empty()) {
+                m_fallbackStrings[kv.first] = std::move(kv.second);
+            }
+        }
+    }
 }
 
 void LocalizationManager::ScanLanguageFiles() {
@@ -449,24 +460,40 @@ void LocalizationManager::ScanLanguageFiles() {
         return;
     }
 
+    bool hasEnUs = false;
     try {
         for (const auto& entry : fs::directory_iterator(m_langDir)) {
             if (entry.is_regular_file() && entry.path().extension() == L".json") {
                 std::unordered_map<std::wstring, std::wstring> tempMap;
                 std::wstring code, name;
                 if (LoadLanguageFile(entry.path().wstring(), tempMap, code, name)) {
+                    if (code.empty()) {
+                        code = entry.path().stem().wstring();
+                    }
                     if (!code.empty()) {
-                        LanguageItem item;
-                        item.code = code;
-                        item.displayName = name.empty() ? code : name;
-                        m_availableLanguages.push_back(item);
+                        bool duplicate = false;
+                        for (const auto& existing : m_availableLanguages) {
+                            if (_wcsicmp(existing.code.c_str(), code.c_str()) == 0) {
+                                duplicate = true;
+                                break;
+                            }
+                        }
+                        if (!duplicate) {
+                            LanguageItem item;
+                            item.code = code;
+                            item.displayName = name.empty() ? code : name;
+                            m_availableLanguages.push_back(item);
+                            if (_wcsicmp(code.c_str(), L"en-US") == 0) {
+                                hasEnUs = true;
+                            }
+                        }
                     }
                 }
             }
         }
     } catch (...) {}
 
-    if (m_availableLanguages.size() == 1) {
+    if (!hasEnUs) {
         LanguageItem enItem;
         enItem.code = L"en-US";
         enItem.displayName = L"English (United States)";
@@ -479,7 +506,7 @@ void LocalizationManager::SetLanguage(const std::wstring& langCode) {
 
     m_configuredLang = langCode.empty() ? L"default" : langCode;
 
-    if (m_configuredLang == L"default") {
+    if (_wcsicmp(m_configuredLang.c_str(), L"default") == 0) {
         m_effectiveLang = GetWindowsDisplayLanguage();
     } else {
         m_effectiveLang = m_configuredLang;
@@ -513,7 +540,9 @@ void LocalizationManager::SetLanguage(const std::wstring& langCode) {
     if (m_strings.empty()) {
         m_effectiveLang = L"en-US";
         std::wstring enPath = (fs::path(m_langDir) / L"en-US.json").wstring();
-        LoadLanguageFile(enPath, m_strings, c, n);
+        if (!LoadLanguageFile(enPath, m_strings, c, n)) {
+            m_strings = m_fallbackStrings;
+        }
     }
 
     // Refresh "default" display name with current Windows display language
