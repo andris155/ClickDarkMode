@@ -658,6 +658,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
 
         SetBackButtonUsable(false);
+        SettingsScrollViewer().ChangeView(nullptr, 0.0, nullptr, true);
     }
 
     UINT SettingsWindow::GetCurrentDpi()
@@ -1850,6 +1851,8 @@ namespace winrt::ThemeSwitcherApp::implementation
                 m_aboutPanel.Visibility(Visibility::Visible);
                 children.Append(m_aboutPanel);
             }
+
+            SettingsScrollViewer().ChangeView(nullptr, 0.0, nullptr, true);
         });
 
         NavView().ItemInvoked([this](NavigationView const&, NavigationViewItemInvokedEventArgs const& args)
@@ -2224,6 +2227,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 children.Append(m_searchResultsPanel);
                 m_isShowingSearchResults = true;
                 SetBackButtonUsable(true);
+                SettingsScrollViewer().ChangeView(nullptr, 0.0, nullptr, true);
                 sender.ItemsSource(nullptr);
             }
         });
