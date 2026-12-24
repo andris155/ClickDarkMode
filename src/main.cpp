@@ -278,5 +278,4 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 
     // Clean, instant exit without DLL unload stalls
     ExitProcess(0);
-    return 0;
 }
