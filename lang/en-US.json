@@ -59,6 +59,8 @@
   "Gen_OsdDndDesc": "Do not show on-screen display when Windows Do Not Disturb or Focus Assist is active",
   "Gen_OsdAnimation": "Show OSD Animation",
   "Gen_OsdAnimationDesc": "Animate the on-screen display banner with a smooth slide effect",
+  "Gen_OsdAboveWinOsd": "Show Above Windows 11 OSD",
+  "Gen_OsdAboveWinOsdDesc": "Position the on-screen display above the default Windows 11 volume and brightness overlay",
 
   "Gen_PowerSection": "Power & Battery",
   "Gen_DarkOnBattery": "Dark mode on battery",

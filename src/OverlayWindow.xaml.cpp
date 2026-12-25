@@ -48,6 +48,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 {
     static constexpr int kOsdWidthDip = 160;
     static constexpr int kOsdHeightDip = 48;
+    static constexpr int kWin11OsdExtraOffsetDip = 47 + 8;
 
     static bool DetermineOsdIsDark(int themeState)
     {
@@ -348,10 +349,13 @@ namespace winrt::ThemeSwitcherApp::implementation
         if (dpi == 0) dpi = GetCurrentDpi(NULL);
         int width = DpiHelper::Scale(kOsdWidthDip, dpi);
         int height = DpiHelper::Scale(kOsdHeightDip, dpi);
-        m_lastW = width;
-        m_lastH = height;
-        SetWindowPos(m_hwnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        RootGrid().UpdateLayout();
+        if (m_lastW != width || m_lastH != height)
+        {
+            m_lastW = width;
+            m_lastH = height;
+            SetWindowPos(m_hwnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            RootGrid().UpdateLayout();
+        }
     }
 
     bool OverlayWindow::UpdateContent(int themeState, const std::wstring& target)
@@ -407,11 +411,12 @@ namespace winrt::ThemeSwitcherApp::implementation
         int width = DpiHelper::Scale(160, dpi);
         int height = DpiHelper::Scale(48, dpi);
         int marginBottom = DpiHelper::Scale(16, dpi);
-        m_slideOffset = height + marginBottom;
+        int extraBottomOffset = g_Settings.osdAboveWindowsOsd ? DpiHelper::Scale(kWin11OsdExtraOffsetDip, dpi) : 0;
+        m_slideOffset = height + marginBottom + extraBottomOffset;
 
         int workW = mi.rcWork.right - mi.rcWork.left;
         int targetX = mi.rcWork.left + (workW - width) / 2;
-        int targetY = mi.rcWork.bottom - height - marginBottom;
+        int targetY = mi.rcWork.bottom - height - marginBottom - extraBottomOffset;
 
         // Place right behind the main display's taskbar in topmost Z-order so it emerges from under it
         HWND hInsertAfter = HWND_TOPMOST;
@@ -846,7 +851,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 pThis->m_lastH = height;
                 pThis->m_lastX = -999999;
                 pThis->m_lastY = -999999;
-                pThis->m_slideOffset = DpiHelper::Scale(64, dpi);
+                pThis->m_slideOffset = DpiHelper::Scale(64 + (g_Settings.osdAboveWindowsOsd ? kWin11OsdExtraOffsetDip : 0), dpi);
                 SetWindowPos(hWnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
                 pThis->RootGrid().UpdateLayout();
             }
@@ -861,15 +866,16 @@ namespace winrt::ThemeSwitcherApp::implementation
                 int width = DpiHelper::Scale(kOsdWidthDip, dpi);
                 int height = DpiHelper::Scale(kOsdHeightDip, dpi);
                 int marginBottom = DpiHelper::Scale(16, dpi);
+                int extraBottomOffset = g_Settings.osdAboveWindowsOsd ? DpiHelper::Scale(kWin11OsdExtraOffsetDip, dpi) : 0;
                 int workW = mi.rcWork.right - mi.rcWork.left;
                 int targetX = mi.rcWork.left + (workW - width) / 2;
-                int targetY = mi.rcWork.bottom - height - marginBottom;
+                int targetY = mi.rcWork.bottom - height - marginBottom - extraBottomOffset;
 
                 pThis->m_lastW = width;
                 pThis->m_lastH = height;
                 pThis->m_lastX = targetX;
                 pThis->m_lastY = targetY;
-                pThis->m_slideOffset = height + marginBottom;
+                pThis->m_slideOffset = height + marginBottom + extraBottomOffset;
 
                 if (pThis->m_animState == AnimState::Showing)
                 {

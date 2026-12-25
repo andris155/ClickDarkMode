@@ -296,6 +296,7 @@ std::wstring SerializeIni(const AppSettings& s, bool includeState) {
     content += L"OsdTheme=" + std::to_wstring(s.osdTheme) + L"\r\n";
     content += L"SuppressOsdOnDoNotDisturb=" + std::wstring(s.osdSuppressOnDnd ? L"1" : L"0") + L"\r\n";
     content += L"ShowOsdAnimation=" + std::wstring(s.osdAnimationEnabled ? L"1" : L"0") + L"\r\n";
+    content += L"AboveWindowsOsd=" + std::wstring(s.osdAboveWindowsOsd ? L"1" : L"0") + L"\r\n";
     content += L"DarkOnBattery=" + std::wstring(s.darkOnBattery ? L"1" : L"0") + L"\r\n";
     content += L"DarkOnEnergySaver=" + std::wstring(s.darkOnEnergySaver ? L"1" : L"0") + L"\r\n";
     content += L"AutoCheckUpdates=" + std::wstring(s.autoCheckUpdates ? L"1" : L"0") + L"\r\n";
@@ -397,6 +398,7 @@ void LoadFromIniFile(AppSettings& s, const IniFile& ini, bool includeState, bool
         if (s.osdTheme < 0 || s.osdTheme > 2) s.osdTheme = 0;
         s.osdSuppressOnDnd = (ini.GetInt(L"Settings", L"SuppressOsdOnDoNotDisturb", 0) == 1);
         s.osdAnimationEnabled = (ini.GetInt(L"Settings", L"ShowOsdAnimation", 1) != 0);
+        s.osdAboveWindowsOsd = (ini.GetInt(L"Settings", L"AboveWindowsOsd", 0) != 0);
 
         // Power & Battery
         s.darkOnBattery = (ini.GetInt(L"Settings", L"DarkOnBattery", 0) == 1);
@@ -515,6 +517,7 @@ void AppSettings::ResetToDefaults() {
     osdTheme = 0;
     osdSuppressOnDnd = false;
     osdAnimationEnabled = true;
+    osdAboveWindowsOsd = false;
     scheduleMode = 0;
     scheduleSunSource = 0;
     scheduleLightHour = 7;

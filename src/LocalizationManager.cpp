@@ -121,6 +121,8 @@ void LocalizationManager::LoadBuiltInDefaults() {
         { L"Gen_OsdTimeoutDesc", L"Auto-hide timeout for on-screen banner overlay" },
         { L"Gen_OsdDnd", L"Suppress in Do Not Disturb" },
         { L"Gen_OsdDndDesc", L"Do not show on-screen display when Windows Do Not Disturb or Focus Assist is active" },
+        { L"Gen_OsdAboveWinOsd", L"Show Above Windows 11 OSD" },
+        { L"Gen_OsdAboveWinOsdDesc", L"Position the on-screen display above the default Windows 11 volume and brightness overlay" },
 
         { L"Gen_StartupSection", L"Startup & Maintenance" },
         { L"Gen_StartWithWindows", L"Start with Windows" },

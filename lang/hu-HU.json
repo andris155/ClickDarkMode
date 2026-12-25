@@ -59,6 +59,8 @@
   "Gen_OsdDndDesc": "Ne jelenjen meg a képernyőn az OSD szalag, ha a Windows Ne zavarjanak vagy Fókuszsegéd aktív",
   "Gen_OsdAnimation": "OSD animáció megjelenítése",
   "Gen_OsdAnimationDesc": "Az értesítősáv megjelenítése és elrejtése finom csúszó animációval",
+  "Gen_OsdAboveWinOsd": "Megjelenítés a Windows 11 OSD felett",
+  "Gen_OsdAboveWinOsdDesc": "A képernyőkijelző elhelyezése az alapértelmezett Windows 11 hangerő- és fényerősáv felett",
 
   "Gen_PowerSection": "Tápellátás és akkumulátor",
   "Gen_DarkOnBattery": "Sötét mód akkumulátorról",

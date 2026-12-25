@@ -1906,6 +1906,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catGen, L"osd banner duration timeout hide time display lebegő eltűnési idő", L"General", OsdTimeoutSlider() },
                 { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catGen, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fókuszsegéd elrejtés banner", L"General", OsdDndToggle() },
                 { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animáció csúszás megjelenítés", L"General", OsdAnimationToggle() },
+                { g_Loc.Get(L"Gen_OsdAboveWinOsd", L"Show Above Windows 11 OSD"), catGen, L"osd overlay position above windows 11 volume brightness flyout felett pozíció", L"General", OsdAboveWinOsdToggle() },
                 { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indítás indulás", L"General", StartupToggle() },
                 { g_Loc.Get(L"Gen_ImportSettings", L"Import"), catGen, L"import restore backup load config settings ini importálás visszaállítás biztonsági mentés betöltés beállítások", L"General", ImportSettingsButton() },
                 { g_Loc.Get(L"Gen_ExportSettings", L"Export"), catGen, L"export backup save config settings ini exportálás mentés biztonsági mentés beállítások", L"General", ExportSettingsButton() },
@@ -2390,6 +2391,17 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_isUpdatingUI) return;
             g_Settings.osdAnimationEnabled = OsdAnimationToggle().IsOn();
             OsdAnimationStatusText().Text(g_Loc.Get(g_Settings.osdAnimationEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdAnimationEnabled ? L"On" : L"Off").c_str());
+            ScheduleSave();
+        });
+
+        // Show Above Windows 11 OSD Toggle
+        OsdAboveWinOsdToggle().Toggled([this](auto&&, auto&&)
+        {
+            bool on = OsdAboveWinOsdToggle().IsOn();
+            OsdAboveWinOsdStatusText().Text(g_Loc.Get(on ? L"Common_On" : L"Common_Off", on ? L"On" : L"Off").c_str());
+            if (m_isUpdatingUI) return;
+            g_Settings.osdAboveWindowsOsd = on;
+            g_OverlayWindow.RefreshOnDisplayChange();
             ScheduleSave();
         });
 
@@ -3092,6 +3104,9 @@ namespace winrt::ThemeSwitcherApp::implementation
         OsdAnimationTitleText().Text(g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"));
         OsdAnimationDescText().Text(g_Loc.Get(L"Gen_OsdAnimationDesc", L"Animate the on-screen display banner with a smooth slide effect"));
         OsdAnimationStatusText().Text(g_Loc.Get(OsdAnimationToggle().IsOn() ? L"Common_On" : L"Common_Off", OsdAnimationToggle().IsOn() ? L"On" : L"Off").c_str());
+        OsdAboveWinOsdTitleText().Text(g_Loc.Get(L"Gen_OsdAboveWinOsd", L"Show Above Windows 11 OSD"));
+        OsdAboveWinOsdDescText().Text(g_Loc.Get(L"Gen_OsdAboveWinOsdDesc", L"Position the on-screen display above the default Windows 11 volume and brightness overlay"));
+        OsdAboveWinOsdStatusText().Text(g_Loc.Get(OsdAboveWinOsdToggle().IsOn() ? L"Common_On" : L"Common_Off", OsdAboveWinOsdToggle().IsOn() ? L"On" : L"Off").c_str());
 
         PowerSectionTitle().Text(g_Loc.Get(L"Gen_PowerSection", L"Power & Battery"));
         DarkOnBatteryTitleText().Text(g_Loc.Get(L"Gen_DarkOnBattery", L"Dark mode on battery"));
@@ -3401,6 +3416,10 @@ namespace winrt::ThemeSwitcherApp::implementation
         // OSD Animation
         OsdAnimationToggle().IsOn(g_Settings.osdAnimationEnabled);
         OsdAnimationStatusText().Text(g_Loc.Get(g_Settings.osdAnimationEnabled ? L"Common_On" : L"Common_Off", g_Settings.osdAnimationEnabled ? L"On" : L"Off").c_str());
+
+        // Show Above Windows 11 OSD
+        OsdAboveWinOsdToggle().IsOn(g_Settings.osdAboveWindowsOsd);
+        OsdAboveWinOsdStatusText().Text(g_Loc.Get(g_Settings.osdAboveWindowsOsd ? L"Common_On" : L"Common_Off", g_Settings.osdAboveWindowsOsd ? L"On" : L"Off").c_str());
 
         // Power & Battery
         DarkOnBatteryToggle().IsOn(g_Settings.darkOnBattery);
