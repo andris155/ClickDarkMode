@@ -79,6 +79,7 @@ void LocalizationManager::LoadBuiltInDefaults() {
         { L"Tab_General", L"General" },
         { L"Tab_TrayIcon", L"Tray Icon" },
         { L"Tab_Hotkey", L"Shortcuts" },
+        { L"Tab_Osd", L"OSD" },
         { L"Tab_About", L"About" },
 
         { L"Gen_HeaderTitle", L"General Settings" },
@@ -111,6 +112,8 @@ void LocalizationManager::LoadBuiltInDefaults() {
         { L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)" },
         { L"Gen_CooldownDesc", L"Ignores clicks occurring within this delay to prevent rapid double-toggling" },
 
+        { L"Osd_HeaderTitle", L"OSD Settings" },
+        { L"Osd_HeaderSubtitle", L"Customize the appearance and behavior of the on-screen display banner" },
         { L"Gen_OsdSection", L"On-Screen Display (OSD)" },
         { L"Gen_OsdTheme", L"OSD Theme" },
         { L"Gen_OsdThemeDesc", L"Select the color theme for the on-screen display banner" },

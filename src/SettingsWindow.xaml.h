@@ -106,6 +106,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_trayPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_shortcutsPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_schedulePanel{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::StackPanel m_osdPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_aboutPanel{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel m_searchResultsPanel{ nullptr };
     };

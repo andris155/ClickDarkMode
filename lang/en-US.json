@@ -15,6 +15,7 @@
   "Tab_TrayIcon": "Tray Icon",
   "Tab_Hotkey": "Shortcuts",
   "Tab_Schedule": "Schedule",
+  "Tab_Osd": "OSD",
   "Tab_About": "About",
 
   "Gen_HeaderTitle": "General Settings",
@@ -47,6 +48,8 @@
   "Gen_CooldownLabel": "Accidental Click Cooldown (ms)",
   "Gen_CooldownDesc": "Ignores clicks occurring within this delay to prevent rapid double-toggling",
 
+  "Osd_HeaderTitle": "OSD Settings",
+  "Osd_HeaderSubtitle": "Customize the appearance and behavior of the on-screen display banner",
   "Gen_OsdSection": "On-Screen Display (OSD)",
   "Gen_OsdTheme": "OSD Theme",
   "Gen_OsdThemeDesc": "Select the color theme for the on-screen display banner",

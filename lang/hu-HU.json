@@ -15,6 +15,7 @@
   "Tab_TrayIcon": "Tálcaikon",
   "Tab_Hotkey": "Gyorsbillentyűk",
   "Tab_Schedule": "Időzítés",
+  "Tab_Osd": "OSD",
   "Tab_About": "Névjegy",
 
   "Gen_HeaderTitle": "Általános beállítások",
@@ -47,6 +48,8 @@
   "Gen_CooldownLabel": "Véletlen kattintás elleni késleltetés (ms)",
   "Gen_CooldownDesc": "Figyelmen kívül hagyja a megadott időn belüli kattintásokat a dupla váltás megelőzésére",
 
+  "Osd_HeaderTitle": "OSD beállítások",
+  "Osd_HeaderSubtitle": "A képernyőn megjelenő értesítősáv megjelenésének és viselkedésének testreszabása",
   "Gen_OsdSection": "Képernyőn megjelenő kijelző (OSD)",
   "Gen_OsdTheme": "OSD téma",
   "Gen_OsdThemeDesc": "A képernyőn megjelenő értesítősáv színtémája",

@@ -645,6 +645,11 @@ namespace winrt::ThemeSwitcherApp::implementation
             children.Append(m_schedulePanel);
             UpdateSunPreview();
         }
+        else if (m_lastNavTag == L"Osd")
+        {
+            m_osdPanel.Visibility(Visibility::Visible);
+            children.Append(m_osdPanel);
+        }
         else if (m_lastNavTag == L"About")
         {
             EnsureAboutTabLoaded();
@@ -1796,6 +1801,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         m_trayPanel = TrayPanel();
         m_shortcutsPanel = ShortcutsPanel();
         m_schedulePanel = SchedulePanel();
+        m_osdPanel = OsdPanel();
         m_aboutPanel = AboutPanel();
         m_searchResultsPanel = SearchResultsPanel();
 
@@ -1845,6 +1851,11 @@ namespace winrt::ThemeSwitcherApp::implementation
                 children.Append(m_schedulePanel);
                 UpdateSunPreview();
             }
+            else if (tag == L"Osd")
+            {
+                m_osdPanel.Visibility(Visibility::Visible);
+                children.Append(m_osdPanel);
+            }
             else if (tag == L"About")
             {
                 EnsureAboutTabLoaded();
@@ -1892,6 +1903,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             std::wstring catTray = g_Loc.Get(L"Tab_TrayIcon", L"Tray Icon");
             std::wstring catSc = g_Loc.Get(L"Tab_Hotkey", L"Shortcuts");
             std::wstring catSchedule = g_Loc.Get(L"Tab_Schedule", L"Schedule");
+            std::wstring catOsd = g_Loc.Get(L"Tab_Osd", L"OSD");
             std::wstring catAbout = g_Loc.Get(L"Tab_About", L"About");
 
             return {
@@ -1901,12 +1913,12 @@ namespace winrt::ThemeSwitcherApp::implementation
                 { g_Loc.Get(L"Gen_TrayMenuTheme", L"Tray Menu Theme"), catGen, L"tray menu theme context right click tálca jobb gomb menü téma", L"General", TrayMenuThemeComboBox() },
                 { g_Loc.Get(L"Gen_Transparency", L"Mica Transparency"), catGen, L"mica transparency acrylic translucent blur áttetsző háttér", L"General", TransparencyToggle() },
                 { g_Loc.Get(L"Gen_TargetTheme", L"Theme Switch Mode"), catGen, L"target mode apps system windows mindkettő alkalmazás rendszer", L"General", TargetComboBox() },
-                { g_Loc.Get(L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)"), catGen, L"cooldown delay accidental double click késleltetés véletlen kattintás", L"General", CooldownSlider() },
-                { g_Loc.Get(L"Gen_OsdTheme", L"OSD Theme"), catGen, L"osd theme appearance dark light banner lebegő téma", L"General", OsdThemeComboBox() },
-                { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catGen, L"osd banner duration timeout hide time display lebegő eltűnési idő", L"General", OsdTimeoutSlider() },
-                { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catGen, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fókuszsegéd elrejtés banner", L"General", OsdDndToggle() },
-                { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catGen, L"osd animation slide instant pop animáció csúszás megjelenítés", L"General", OsdAnimationToggle() },
-                { g_Loc.Get(L"Gen_OsdAboveWinOsd", L"Show Above Windows 11 OSD"), catGen, L"osd overlay position above windows 11 volume brightness flyout felett pozíció", L"General", OsdAboveWinOsdToggle() },
+                { g_Loc.Get(L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)"), catTray, L"cooldown delay accidental double click késleltetés véletlen kattintás", L"Tray", CooldownSlider() },
+                { g_Loc.Get(L"Gen_OsdTheme", L"OSD Theme"), catOsd, L"osd theme appearance dark light banner lebegő téma", L"Osd", OsdThemeComboBox() },
+                { g_Loc.Get(L"Gen_OsdTimeoutTitle", L"Hide Time (ms)"), catOsd, L"osd banner duration timeout hide time display lebegő eltűnési idő", L"Osd", OsdTimeoutSlider() },
+                { g_Loc.Get(L"Gen_OsdDnd", L"Suppress in Do Not Disturb"), catOsd, L"osd dnd do not disturb focus assist quiet hours ne zavarjanak fókuszsegéd elrejtés banner", L"Osd", OsdDndToggle() },
+                { g_Loc.Get(L"Gen_OsdAnimation", L"Show OSD Animation"), catOsd, L"osd animation slide instant pop animáció csúszás megjelenítés", L"Osd", OsdAnimationToggle() },
+                { g_Loc.Get(L"Gen_OsdAboveWinOsd", L"Show Above Windows 11 OSD"), catOsd, L"osd overlay position above windows 11 volume brightness flyout felett pozíció", L"Osd", OsdAboveWinOsdToggle() },
                 { g_Loc.Get(L"Gen_StartWithWindows", L"Start with Windows"), catGen, L"startup boot autostart windows indítás indulás", L"General", StartupToggle() },
                 { g_Loc.Get(L"Gen_ImportSettings", L"Import"), catGen, L"import restore backup load config settings ini importálás visszaállítás biztonsági mentés betöltés beállítások", L"General", ImportSettingsButton() },
                 { g_Loc.Get(L"Gen_ExportSettings", L"Export"), catGen, L"export backup save config settings ini exportálás mentés biztonsági mentés beállítások", L"General", ExportSettingsButton() },
@@ -1963,6 +1975,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             else if (entry.navTag == L"Tray") NavView().SelectedItem(NavItemTray());
             else if (entry.navTag == L"Shortcuts") NavView().SelectedItem(NavItemShortcuts());
             else if (entry.navTag == L"Schedule") NavView().SelectedItem(NavItemSchedule());
+            else if (entry.navTag == L"Osd") NavView().SelectedItem(NavItemOsd());
             else if (entry.navTag == L"About") NavView().SelectedItem(NavItemAbout());
 
             if (entry.targetControl)
@@ -3058,6 +3071,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         NavItemTray().Content(winrt::box_value(g_Loc.Get(L"Tab_TrayIcon", L"Tray Icon")));
         NavItemShortcuts().Content(winrt::box_value(g_Loc.Get(L"Tab_Hotkey", L"Shortcuts")));
         NavItemSchedule().Content(winrt::box_value(g_Loc.Get(L"Tab_Schedule", L"Schedule")));
+        NavItemOsd().Content(winrt::box_value(g_Loc.Get(L"Tab_Osd", L"OSD")));
         NavItemAbout().Content(winrt::box_value(g_Loc.Get(L"Tab_About", L"About")));
 
         GeneralHeaderTitle().Text(g_Loc.Get(L"Gen_HeaderTitle", L"General Settings"));
@@ -3090,6 +3104,8 @@ namespace winrt::ThemeSwitcherApp::implementation
         CooldownTitleText().Text(g_Loc.Get(L"Gen_CooldownLabel", L"Accidental Click Cooldown (ms)"));
         CooldownDescText().Text(g_Loc.Get(L"Gen_CooldownDesc", L"Ignores clicks occurring within this delay to prevent rapid double-toggling"));
 
+        OsdHeaderTitle().Text(g_Loc.Get(L"Osd_HeaderTitle", L"OSD Settings"));
+        OsdHeaderSubtitle().Text(g_Loc.Get(L"Osd_HeaderSubtitle", L"Customize the appearance and behavior of the on-screen display banner"));
         OsdSectionTitle().Text(g_Loc.Get(L"Gen_OsdSection", L"On-Screen Display (OSD)"));
         OsdThemeTitleText().Text(g_Loc.Get(L"Gen_OsdTheme", L"OSD Theme"));
         OsdThemeDescText().Text(g_Loc.Get(L"Gen_OsdThemeDesc", L"Select the color theme for the on-screen display banner"));
