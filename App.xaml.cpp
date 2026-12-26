@@ -50,6 +50,7 @@ static winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer s_autoUpdateTimer
 static const wchar_t* MAIN_WND_CLASS = L"ClickDarkMode_MessageWndClass";
 static std::atomic<HWND> g_hMainWnd{ NULL };
 static UINT g_uTaskbarRestartMsg = 0;
+static std::atomic<bool> s_shuttingDown{ false };
 static bool s_pendingFullGpuReset = false;
 static HANDLE s_hEvents[5] = { NULL, NULL, NULL, NULL, NULL };
 static HANDLE s_hStopEvent = NULL;
@@ -59,24 +60,31 @@ static bool s_displayWasOff = false;
 
 static void OnGpuResetCooldownTick()
 {
-    if (!g_hMainWnd) return;
+    if (!g_hMainWnd || s_shuttingDown.load(std::memory_order_acquire)) return;
     bool fullGpuReset = s_pendingFullGpuReset;
     s_pendingFullGpuReset = false;
 
-    if (fullGpuReset)
+    try
     {
-        g_OverlayWindow.ResetGraphicsResources();
+        if (fullGpuReset)
+        {
+            g_OverlayWindow.ResetGraphicsResources();
+            TrayIcon::CloseTrayMenu();
+        }
+        else
+        {
+            g_OverlayWindow.RefreshOnDisplayChange();
+        }
+        TrayIcon::SyncUI();
     }
-    else
+    catch (...)
     {
-        g_OverlayWindow.RefreshOnDisplayChange();
     }
-    TrayIcon::CloseTrayMenu();
-    TrayIcon::SyncUI();
 }
 
 static void StartGpuResetTimer(int delayMs)
 {
+    if (s_shuttingDown.load(std::memory_order_acquire)) return;
     if (!s_gpuResetTimer)
     {
         auto dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
@@ -87,6 +95,16 @@ static void StartGpuResetTimer(int delayMs)
         {
             OnGpuResetCooldownTick();
         });
+    }
+    // Never shorten an already-pending full GPU/display reset cooldown (e.g. 1500ms from WM_DISPLAYCHANGE)
+    // when a shorter resume notification (e.g. 500ms) arrives while DWM/GPU drivers are still settling.
+    if (s_pendingFullGpuReset && s_gpuResetTimer.IsRunning())
+    {
+        auto curMs = std::chrono::duration_cast<std::chrono::milliseconds>(s_gpuResetTimer.Interval()).count();
+        if (curMs > delayMs)
+        {
+            return;
+        }
     }
     s_gpuResetTimer.Stop();
     s_gpuResetTimer.Interval(std::chrono::milliseconds(delayMs));
@@ -376,6 +394,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 
         case WM_DESTROY:
         {
+            s_shuttingDown.store(true, std::memory_order_release);
             HWND expected = hwnd;
             g_hMainWnd.compare_exchange_strong(expected, NULL);
             s_ipcRunning = false;
@@ -432,6 +451,7 @@ void ExitApp()
     static bool s_exiting = false;
     if (s_exiting) return;
     s_exiting = true;
+    s_shuttingDown.store(true, std::memory_order_release);
 
     // 1. Terminate IPC listener thread
     s_ipcRunning = false;
@@ -528,6 +548,9 @@ namespace winrt::ThemeSwitcherApp::implementation
 
     void App::OnLaunched(Microsoft::UI::Xaml::LaunchActivatedEventArgs const&)
     {
+        static bool s_launched = false;
+        if (s_launched) return;
+        s_launched = true;
         try
         {
             if (g_hMainWnd) return;
@@ -570,16 +593,22 @@ namespace winrt::ThemeSwitcherApp::implementation
                     winrt::event_token displayToken = {};
                     try
                     {
-                        displayToken = PowerManager::DisplayStatusChanged([dq](auto&&, auto&&)
+                        if (s_displayStatusToken.value == 0)
                         {
-                            if (dq) dq.TryEnqueue([]() { HandleDisplayStatusChange(); });
-                        });
-                        displaySub = true;
-                        s_suspendStatusToken = PowerManager::SystemSuspendStatusChanged([dq](auto&&, auto&&)
+                            displayToken = PowerManager::DisplayStatusChanged([dq](auto&&, auto&&)
+                            {
+                                if (dq) dq.TryEnqueue([]() { HandleDisplayStatusChange(); });
+                            });
+                            displaySub = true;
+                            s_displayStatusToken = displayToken;
+                        }
+                        if (s_suspendStatusToken.value == 0)
                         {
-                            if (dq) dq.TryEnqueue([]() { HandleSuspendStatusChange(); });
-                        });
-                        s_displayStatusToken = displayToken;
+                            s_suspendStatusToken = PowerManager::SystemSuspendStatusChanged([dq](auto&&, auto&&)
+                            {
+                                if (dq) dq.TryEnqueue([]() { HandleSuspendStatusChange(); });
+                            });
+                        }
                         s_powerManagerSubscribed = true;
                     }
                     catch (...)
@@ -587,6 +616,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                         if (displaySub)
                         {
                             try { PowerManager::DisplayStatusChanged(displayToken); } catch (...) {}
+                            s_displayStatusToken = {};
                         }
                     }
                 }

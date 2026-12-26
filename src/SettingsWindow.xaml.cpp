@@ -512,6 +512,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             if (m_saveDebounceTimer) m_saveDebounceTimer.Stop();
             FlushPendingSave();
             StopCapture();
+            try { SystemBackdrop(nullptr); } catch (...) {}
             s_settingsWindow = nullptr;
         });
 

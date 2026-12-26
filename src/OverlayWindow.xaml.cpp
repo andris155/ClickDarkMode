@@ -166,8 +166,8 @@ namespace winrt::ThemeSwitcherApp::implementation
             COLORREF borderColor = DWMWA_COLOR_DEFAULT;
             DwmSetWindowAttribute(m_hwnd, DWMWA_BORDER_COLOR, &borderColor, sizeof(borderColor));
 
-            // 6. Native DWM Transient Acrylic (Windows 11 Volume / Shell OSD Backdrop)
-            int backdropType = g_Settings.transparencyEnabled ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
+            // 6. Disable DWM system backdrop so DesktopAcrylicController owns transparency
+            int backdropType = DWMSBT_NONE;
             DwmSetWindowAttribute(m_hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdropType, sizeof(backdropType));
 
             // 7. Instant snappy display (no DWM open/close animation lag)
@@ -254,6 +254,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             }
             m_acrylicController = nullptr;
         }
+        m_backdropConfig = nullptr;
     }
 
     bool OverlayWindow::UpdateTheme(bool isDark)
@@ -264,7 +265,6 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             return false;
         }
-        bool transChanged = (m_lastTransparency != curTrans);
         m_lastTheme = curTheme;
         m_lastTransparency = curTrans;
 
@@ -304,12 +304,6 @@ namespace winrt::ThemeSwitcherApp::implementation
 
             COLORREF captionColor = isDark ? RGB(32, 32, 32) : RGB(243, 243, 243);
             DwmSetWindowAttribute(m_hwnd, DWMWA_CAPTION_COLOR, &captionColor, sizeof(captionColor));
-
-            if (transChanged)
-            {
-                int backdropType = g_Settings.transparencyEnabled ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
-                DwmSetWindowAttribute(m_hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdropType, sizeof(backdropType));
-            }
         }
 
         // Layout matching FlyoutWindow (no inner XAML border, native DWM border handles frame)
@@ -839,6 +833,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (uMsg == WM_DPICHANGED)
         {
+            LRESULT res = DefSubclassProc(hWnd, uMsg, wParam, lParam);
             UINT dpi = HIWORD(wParam);
             if (!pThis->m_isVisible)
             {
@@ -894,7 +889,7 @@ namespace winrt::ThemeSwitcherApp::implementation
                 }
                 pThis->RootGrid().UpdateLayout();
             }
-            return 0;
+            return res;
         }
 
         if (uMsg == WM_NCDESTROY)
