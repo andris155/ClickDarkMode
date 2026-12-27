@@ -72,7 +72,7 @@ Built with **C++20 / C++/WinRT** and **WinUI 3** (Windows App SDK), it features 
     - *Sunrise / Sunset Sync:* Calculates local solar sunrise and sunset times with 100% offline NOAA astronomical zenith mathematics (including polar day/night handling). Supports switching between Windows Location service (one-click Auto-Detect) and manual geographic coordinates, global city preset ComboBox (30 major world cities), sunrise/sunset minute offsets, and live today's solar preview.
     - *Show OSD On Scheduled Switch* & *Defer in Fullscreen / Presentation* (enabled by default, delaying automatic switches while a fullscreen app, game, or presentation is active): Automatically hidden when scheduling is disabled.
     - *Power & Battery:* Optional rules to automatically switch to dark mode on battery or when Windows Energy Saver is enabled.
-  - **About:** Version info (read from `VERSION`, currently `1.0.7`), application description, license, and **Updates** (GitHub Releases auto-updater with background check toggle, manual check, Markdown release notes, download progress, skip-version option, and one-click install).
+  - **About:** Version info (read from `VERSION`), application description, license, and **Updates** (GitHub Releases auto-updater with background check toggle, manual check, Markdown release notes, download progress, skip-version option, and one-click install).
 
 ### 2. Modern On-Screen Display (OSD)
 - Displays a sleek, non-intrusive floating Fluent banner on the Windows main display confirming mode transitions (Dark/Light) and target scope.
