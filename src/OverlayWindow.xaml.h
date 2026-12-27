@@ -18,7 +18,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         bool UpdateContent(int themeState, const std::wstring& target);
         bool UpdateTheme(bool isDark);
         void RefreshOnDisplayChange();
-        void PositionWindow();
+        void PositionWindow(int uncloakDelayMs = 16);
         void PreArm(int nextExpectedState, const std::wstring& target);
         void SyncWithSystem();
         void HideWindow();
@@ -37,7 +37,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         void FinishHide();
         void EnsureTimersInitialized();
         void ScheduleHideTimer(int timeoutMs);
-        void ScheduleUncloakTimer();
+        void ScheduleUncloakTimer(int delayMs = 16);
         UINT GetCurrentDpi(HMONITOR hMon);
         static LRESULT CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
 

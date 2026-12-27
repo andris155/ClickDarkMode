@@ -265,6 +265,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         {
             return false;
         }
+        bool themeChanged = (m_lastTheme != curTheme);
         m_lastTheme = curTheme;
         m_lastTransparency = curTrans;
 
@@ -272,6 +273,12 @@ namespace winrt::ThemeSwitcherApp::implementation
 
         if (g_Settings.transparencyEnabled)
         {
+            if (themeChanged && !m_isVisible && m_acrylicController)
+            {
+                // Recreate the acrylic controller while cloaked so it starts directly in the
+                // target theme instead of cross-fading from the previous pre-armed theme.
+                DetachBackdrop();
+            }
             if (!m_acrylicController)
             {
                 SetupBackdrop(isDark);
@@ -393,7 +400,7 @@ namespace winrt::ThemeSwitcherApp::implementation
         return true;
     }
 
-    void OverlayWindow::PositionWindow()
+    void OverlayWindow::PositionWindow(int uncloakDelayMs)
     {
         if (!m_hwnd || !m_appWindow) return;
 
@@ -444,7 +451,7 @@ namespace winrt::ThemeSwitcherApp::implementation
             {
                 RootGrid().UpdateLayout();
             }
-            ScheduleUncloakTimer();
+            ScheduleUncloakTimer(uncloakDelayMs);
             m_isVisible = true;
             m_animState = g_Settings.osdAnimationEnabled ? AnimState::Showing : AnimState::None;
         }
@@ -490,9 +497,15 @@ namespace winrt::ThemeSwitcherApp::implementation
         m_displayedState = themeState;
         m_displayedTarget = target;
 
-        UpdateTheme(targetIsDark);
-        UpdateContent(themeState, target);
-        PositionWindow();
+        bool wasVisible = m_isVisible;
+        bool themeChanged = UpdateTheme(targetIsDark);
+        bool contentChanged = UpdateContent(themeState, target);
+        if ((themeChanged || contentChanged) && m_hwnd)
+        {
+            RootGrid().UpdateLayout();
+        }
+        int uncloakDelayMs = (!wasVisible && themeChanged) ? 48 : 16;
+        PositionWindow(uncloakDelayMs);
 
         int timeout = g_Settings.osdTimeoutMs;
         if (timeout < 500 || timeout > 5000) timeout = 2000;
@@ -710,13 +723,13 @@ namespace winrt::ThemeSwitcherApp::implementation
         }
     }
 
-    void OverlayWindow::ScheduleUncloakTimer()
+    void OverlayWindow::ScheduleUncloakTimer(int delayMs)
     {
         EnsureTimersInitialized();
         if (m_uncloakTimer)
         {
             m_uncloakTimer.Stop();
-            m_uncloakTimer.Interval(std::chrono::milliseconds(16));
+            m_uncloakTimer.Interval(std::chrono::milliseconds(delayMs));
             m_uncloakTimer.Start();
         }
     }
