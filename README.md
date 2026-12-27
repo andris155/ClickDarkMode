@@ -36,9 +36,13 @@ Built with **C++20 / C++/WinRT** and **WinUI 3** (Windows App SDK), it features 
 ### Settings Window
 *Fluent WinUI 3 configuration interface with Mica backdrop, instant search, custom tray icons, hotkey assignment, and offline solar scheduling.*
 
-| Dark Mode | Light Mode |
-| :---: | :---: |
-| ![Settings Window (Dark Mode)](assets/SettingsDarkMode.png) | ![Settings Window (Light Mode)](assets/SettingsLightMode.png) |
+**Dark Mode**
+
+![Settings Window (Dark Mode)](assets/SettingsDarkMode.png)
+
+**Light Mode**
+
+![Settings Window (Light Mode)](assets/SettingsLightMode.png)
 
 ### System Tray
 *Direct taskbar switching with mode-adaptive tray icons and native WinUI 3 flyout menu.*
