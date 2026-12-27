@@ -60,22 +60,23 @@ Built with **C++20 / C++/WinRT** and **WinUI 3** (Windows App SDK), it features 
 
 ### 1. Fluent WinUI 3 Settings (ClickBrightness Design)
 - Modern Windows 11 Mica backdrop (`transparencyEnabled`) with automatic dark/light mode adaptation and solid color fallbacks.
-- Custom draggable title bar with navigation toggle button, embedded application icon, title, and responsive instant search box (`SettingsSearchBox`).
-- Adaptive Fluent `NavigationView` (`Expanded`, `Compact`, and `Minimal` overlay modes with a `500×400` DIP minimum window size) organized into 5 intuitive pages:
-  - **General:** Language selection, Application Color Mode (Follow Windows, Dark, Light), Tray Menu Mode, Mica transparency toggle, Mode Switch Target (Both, Apps Only, Windows Only), double-click cooldown delay, OSD settings (auto-hide duration, theme, slide animation toggle, Do Not Disturb suppression), Start with Windows toggle (disabled by default, available when installed in Program Files), and factory reset.
-  - **Tray Icon:** Tray Icon Mode ComboBox (Follow Windows [System] by default, Custom, Disabled [Use Program Icon]), Separate Light & Dark icon mode toggle, Show OSD banner on tray click (enabled by default), and unified Custom Icon cards with `Browse...` (`.ico`/`.dll`/`.exe`) and colored preset ComboBoxes (Sun variants including Black, Red, Orange, Green, Teal, Blue, Purple, Pink, Gray, Star, Monitor; Moon variants including Yellow, Red, Orange, Green, Teal, Purple, Pink, Gray, Monitor Dark).
+- Native WinUI 3 `TitleBar` with navigation toggle button, embedded application icon, title, responsive instant search box (`SettingsSearchBox`, `Ctrl + F`), and persistent window placement.
+- Adaptive Fluent `NavigationView` (`Expanded`, `Compact`, and `Minimal` overlay modes with a `500×400` DIP minimum window size) organized into 6 intuitive pages:
+  - **General:** Language selection, Application Theme (Follow Windows, Dark, Light), Tray Menu Theme, Mica Transparency toggle, Theme Switch Mode (Both, Apps Only, Windows Only), Start with Windows toggle (disabled by default, available when installed in Program Files), **Import / Export Settings** (`.ini` backup and restore), and factory reset (**Restore Defaults**).
+  - **Tray Icon:** Tray Icon Mode ComboBox (Follow Windows [System] by default, Custom, Disabled [Use Program Icon]), Separate Light & Dark icon mode toggle, Show OSD banner on tray click (enabled by default), unified Custom Icon cards with `Browse...` (`.ico`/`.dll`/`.exe`) and colored preset ComboBoxes (Sun variants including Black, Red, Orange, Green, Teal, Blue, Purple, Pink, Gray, Star, Monitor; Moon variants including Yellow, Red, Orange, Green, Teal, Purple, Pink, Gray, Monitor Dark), and **Accidental Click Cooldown** (`0–3000 ms`).
+  - **OSD:** Dedicated On-Screen Display configuration page with OSD Theme (`Follow the theme`, `Dark`, `Light`), Hide Time (`500–5000 ms`, default `2000 ms`), Suppress in Do Not Disturb, Show OSD Animation toggle, and **Show Above Windows 11 OSD** (positions the banner above the default Windows 11 volume and brightness overlay).
   - **Shortcuts:** Independent **Enable Shortcut** (Toggle, default `Ctrl + Alt + T`) and **Force Dark / Light Shortcuts** (`Ctrl + Alt + D` / `Ctrl + Alt + L`) toggles, interactive key combination capture buttons, separate **Show On-Screen Display (OSD)** toggles for Toggle vs. Force shortcuts, conflict detection, and **Reset Hotkeys**.
   - **Schedule:** Automated dark/light mode transitions with 3 modes:
     - *Disabled (Manual only)*
     - *Custom Time Schedule:* Independent 24-hour TimePickers for Light Mode Start Time and Dark Mode Start Time.
-    - *Sunrise / Sunset Sync:* Calculates local solar sunrise and sunset times based on coordinates with 100% offline NOAA astronomical zenith mathematics (including polar day/night handling). Includes one-click Auto-Detect via Windows Location API, global city preset ComboBox (30 major world cities), sunrise/sunset minute offsets, and live today's solar preview.
+    - *Sunrise / Sunset Sync:* Calculates local solar sunrise and sunset times with 100% offline NOAA astronomical zenith mathematics (including polar day/night handling). Supports switching between Windows Location service (one-click Auto-Detect) and manual geographic coordinates, global city preset ComboBox (30 major world cities), sunrise/sunset minute offsets, and live today's solar preview.
     - *Show OSD On Scheduled Switch* & *Defer in Fullscreen / Presentation* (enabled by default, delaying automatic switches while a fullscreen app, game, or presentation is active): Automatically hidden when scheduling is disabled.
     - *Power & Battery:* Optional rules to automatically switch to dark mode on battery or when Windows Energy Saver is enabled.
-  - **About:** Version info, application description, technology stack details, and license.
+  - **About:** Version info (read from `VERSION`, currently `1.0.7`), application description, license, and **Updates** (GitHub Releases auto-updater with background check toggle, manual check, Markdown release notes, download progress, skip-version option, and one-click install).
 
 ### 2. Modern On-Screen Display (OSD)
 - Displays a sleek, non-intrusive floating Fluent banner on the Windows main display confirming mode transitions (Dark/Light) and target scope.
-- Configurable auto-hide timeout (500 ms to 5000 ms, default 2000 ms), theme (`Follow the theme`, `Dark`, `Light`), slide animation toggle (enabled by default), and Do Not Disturb suppression.
+- Configurable from the dedicated **OSD** page: auto-hide timeout (500 ms to 5000 ms, default 2000 ms), theme (`Follow the theme`, `Dark`, `Light`), slide animation toggle (enabled by default), Do Not Disturb suppression, and **Show Above Windows 11 OSD** to avoid overlapping the default volume and brightness overlay.
 - Independent visibility toggles for Tray Click, Toggle Shortcut, Force Dark/Light Shortcuts, and Scheduled switches.
 
 ### 3. Native WinUI 3 Tray Menu
@@ -118,6 +119,11 @@ ClickDarkMode supports deterministic command-line switches for scripting, automa
 | `--help` | `-h`, `/?` | Display command-line usage dialog |
 
 *All commands work both from a cold start (launching the utility into the tray) and while already running (signaled via low-latency inter-process communication).*
+
+### 8. Built-In Auto-Updater (GitHub Releases)
+- Checks GitHub Releases for new versions in the background (throttled every 24 hours, with a toggle to disable) and notifies via a clickable tray balloon that opens the **About** page.
+- Automatically selects the matching `x64` or `ARM64` package for your install mode (**MSI Installer** or **Portable ZIP**).
+- Verifies HTTPS download URLs, `Content-Length`, and SHA-256 digests when provided, renders Markdown release notes (aggregating multi-version changelogs), supports skipping a version, and preserves `settings.ini` and `*.log` during portable self-updates.
 
 ---
 
@@ -202,11 +208,10 @@ Open **Developer Command Prompt for VS 2022** or **Developer PowerShell**, navig
 When running the application directly from the build output directory (`bin\x64\Release\` or `bin\ARM64\Release\`), ensure the required language and resource files are present:
 
 ```cmd
-:: Copy localization files and resources
+:: Copy localization files and program icon
 xcopy /y /e /i lang bin\x64\Release\lang\
 if not exist bin\x64\Release\resources mkdir bin\x64\Release\resources
-xcopy /y /e /i resources bin\x64\Release\resources\
-copy /y resources\*.ico bin\x64\Release\
+copy /y resources\program.ico bin\x64\Release\resources\
 copy /y bin\x64\Release\ClickDarkMode.pri bin\x64\Release\resources.pri
 ```
 
