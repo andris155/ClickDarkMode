@@ -408,7 +408,7 @@ namespace winrt::ThemeSwitcherApp::implementation
 
                 if (!restoredPlacement)
                 {
-                    int width = DpiHelper::Scale(1200, dpi);
+                    int width = DpiHelper::Scale(1130, dpi);
                     int height = DpiHelper::Scale(750, dpi);
                     if (width > screenW - DpiHelper::Scale(50, dpi))
                     {
